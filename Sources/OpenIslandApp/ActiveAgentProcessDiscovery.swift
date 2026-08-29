@@ -215,6 +215,23 @@ struct ActiveAgentProcessDiscovery {
                 ))
                 continue
             }
+
+            if isOMPProcess(command: process.command) {
+                let claimKey = "omp:\(process.pid)"
+                guard claimedKeys.insert(claimKey).inserted else {
+                    continue
+                }
+
+                let lsofOutput = lsofOutput(pid: process.pid)
+                snapshots.append(ProcessSnapshot(
+                    tool: .omp,
+                    sessionID: nil,
+                    workingDirectory: lsofOutput.flatMap(workingDirectory(from:)),
+                    terminalTTY: process.terminalTTY,
+                    terminalApp: terminalApp(for: process, processesByPID: processesByPID)
+                ))
+                continue
+            }
         }
 
         return snapshots
@@ -774,6 +791,23 @@ struct ActiveAgentProcessDiscovery {
         }
 
         return firstToken == "kimi" || firstToken.hasSuffix("/kimi")
+    }
+
+    /// Matches the `omp` CLI (Oh My Pi) entry-point. `omp-*` auxiliary
+    /// binaries and unrelated names containing "omp" (e.g. `libomp`) must
+    /// not be picked up as agent sessions.
+    private func isOMPProcess(command: String) -> Bool {
+        let lowered = command.lowercased()
+        guard let firstToken = lowered.split(separator: " ").first.map(String.init) else {
+            return false
+        }
+
+        let binaryName = (firstToken as NSString).lastPathComponent
+        guard binaryName == "omp" else {
+            return false
+        }
+
+        return firstToken == "omp" || firstToken.hasSuffix("/omp")
     }
 
     /// Returns `true` when the given `ps` command string belongs to a Claude Code process.

@@ -1471,6 +1471,8 @@ private struct IslandSessionRow: View {
             "qwen"
         case .kimiCLI:
             "kimi"
+        case .omp:
+            "omp"
         default:
             session.tool.shortName.lowercased()
         }

@@ -477,6 +477,9 @@ public final class BridgeServer: @unchecked Sendable {
 
         case let .processGeminiHook(payload):
             handleGeminiHook(payload, from: clientID)
+
+        case let .processOMPEvent(payload):
+            handleOMPEvent(payload, from: clientID)
         }
     }
 
@@ -1307,6 +1310,202 @@ public final class BridgeServer: @unchecked Sendable {
             )
             send(.response(.acknowledged), to: clientID)
         }
+    }
+
+    private func handleOMPEvent(_ payload: OMPEventPayload, from clientID: UUID) {
+        switch payload.kind {
+        case .sessionStart:
+            emit(
+                .sessionStarted(
+                    SessionStarted(
+                        sessionID: payload.sessionKey,
+                        title: payload.sessionTitle,
+                        tool: .omp,
+                        origin: .live,
+                        initialPhase: .running,
+                        summary: payload.implicitStartSummary,
+                        timestamp: .now,
+                        jumpTarget: payload.defaultJumpTarget,
+                        ompMetadata: payload.defaultOMPMetadata.isEmpty ? nil : payload.defaultOMPMetadata
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+
+        case .prompt:
+            ensureOMPSessionExists(for: payload)
+            synchronizeOMPJumpTarget(for: payload)
+            synchronizeOMPMetadata(for: payload)
+            emit(
+                .activityUpdated(
+                    SessionActivityUpdated(
+                        sessionID: payload.sessionKey,
+                        summary: payload.promptSummary,
+                        phase: .running,
+                        timestamp: .now
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+
+        case .toolCall:
+            ensureOMPSessionExists(for: payload)
+            synchronizeOMPJumpTarget(for: payload)
+            synchronizeOMPMetadata(for: payload)
+            emit(
+                .activityUpdated(
+                    SessionActivityUpdated(
+                        sessionID: payload.sessionKey,
+                        summary: payload.toolSummary,
+                        phase: .running,
+                        timestamp: .now
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+
+        case .toolResult:
+            ensureOMPSessionExists(for: payload)
+            synchronizeOMPJumpTarget(for: payload)
+            synchronizeOMPMetadata(for: payload)
+            let currentPhase: SessionPhase = payload.isError == true ? .running : .running
+            emit(
+                .activityUpdated(
+                    SessionActivityUpdated(
+                        sessionID: payload.sessionKey,
+                        summary: payload.toolResultSummary,
+                        phase: currentPhase,
+                        timestamp: .now
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+
+        case .stop:
+            ensureOMPSessionExists(for: payload)
+            synchronizeOMPJumpTarget(for: payload)
+            synchronizeOMPMetadata(for: payload)
+            emit(
+                .sessionCompleted(
+                    SessionCompleted(
+                        sessionID: payload.sessionKey,
+                        summary: payload.stopSummary,
+                        timestamp: .now
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+
+        case .sessionEnd:
+            ensureOMPSessionExists(for: payload)
+            synchronizeOMPJumpTarget(for: payload)
+            emit(
+                .sessionCompleted(
+                    SessionCompleted(
+                        sessionID: payload.sessionKey,
+                        summary: payload.sessionEndSummary,
+                        timestamp: .now,
+                        isSessionEnd: true
+                    )
+                )
+            )
+            send(.response(.acknowledged), to: clientID)
+        }
+    }
+
+    private func ensureOMPSessionExists(for payload: OMPEventPayload) {
+        guard !hasSession(id: payload.sessionKey) else {
+            return
+        }
+
+        emit(
+            .sessionStarted(
+                SessionStarted(
+                    sessionID: payload.sessionKey,
+                    title: payload.sessionTitle,
+                    tool: .omp,
+                    origin: .live,
+                    initialPhase: .running,
+                    summary: payload.implicitStartSummary,
+                    timestamp: .now,
+                    jumpTarget: payload.defaultJumpTarget,
+                    ompMetadata: payload.defaultOMPMetadata.isEmpty ? nil : payload.defaultOMPMetadata
+                )
+            )
+        )
+    }
+
+    private func synchronizeOMPJumpTarget(for payload: OMPEventPayload) {
+        guard let existingSession = localState.session(id: payload.sessionKey) else {
+            return
+        }
+
+        let jumpTarget = Self.mergeJumpTargetPreservingExistingResolvedFields(
+            incoming: payload.defaultJumpTarget,
+            existing: existingSession.jumpTarget
+        )
+
+        guard existingSession.jumpTarget != jumpTarget else {
+            return
+        }
+
+        emit(
+            .jumpTargetUpdated(
+                JumpTargetUpdated(
+                    sessionID: payload.sessionKey,
+                    jumpTarget: jumpTarget,
+                    timestamp: .now
+                )
+            )
+        )
+    }
+
+    private func synchronizeOMPMetadata(for payload: OMPEventPayload) {
+        guard let existingSession = localState.session(id: payload.sessionKey) else {
+            return
+        }
+
+        let mergedMetadata = mergedOMPMetadata(
+            existing: existingSession.ompMetadata,
+            update: payload.defaultOMPMetadata,
+            kind: payload.kind
+        )
+        guard !mergedMetadata.isEmpty else {
+            return
+        }
+
+        guard existingSession.ompMetadata != mergedMetadata else {
+            return
+        }
+
+        emit(
+            .ompSessionMetadataUpdated(
+                OMPSessionMetadataUpdated(
+                    sessionID: payload.sessionKey,
+                    ompMetadata: mergedMetadata,
+                    timestamp: .now
+                )
+            )
+        )
+    }
+
+    private func mergedOMPMetadata(
+        existing: OMPSessionMetadata?,
+        update: OMPSessionMetadata,
+        kind: OMPEventKind
+    ) -> OMPSessionMetadata {
+        let mergedSessionFile = update.sessionFile ?? existing?.sessionFile
+        let mergedInitialPrompt = kind == .sessionStart
+            ? (update.initialUserPrompt ?? existing?.initialUserPrompt)
+            : (existing?.initialUserPrompt ?? update.initialUserPrompt ?? update.lastUserPrompt)
+        return OMPSessionMetadata(
+            sessionFile: mergedSessionFile,
+            initialUserPrompt: mergedInitialPrompt,
+            lastUserPrompt: update.lastUserPrompt ?? existing?.lastUserPrompt,
+            lastAssistantMessage: update.lastAssistantMessage ?? existing?.lastAssistantMessage,
+            currentTool: kind == .toolResult ? nil : (update.currentTool ?? existing?.currentTool),
+            currentToolInputPreview: kind == .toolResult ? nil : (update.currentToolInputPreview ?? existing?.currentToolInputPreview)
+        )
     }
 
     private func handleGeminiHook(_ payload: GeminiHookPayload, from clientID: UUID) {

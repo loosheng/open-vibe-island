@@ -22,6 +22,7 @@ final class HookInstallationCoordinator {
     var cursorHookStatus: CursorHookInstallationStatus?
     var geminiHookStatus: GeminiHookInstallationStatus?
     var kimiHookStatus: KimiHookInstallationStatus?
+    var ompExtensionStatus: OMPExtensionInstallationStatus?
     var claudeStatusLineStatus: ClaudeStatusLineInstallationStatus?
     var claudeUsageSnapshot: ClaudeUsageSnapshot?
     var codexUsageSnapshot: CodexUsageSnapshot?
@@ -36,6 +37,7 @@ final class HookInstallationCoordinator {
     var isCursorHookSetupBusy = false
     var isGeminiHookSetupBusy = false
     var isKimiHookSetupBusy = false
+    var isOMPSetupBusy = false
     var isClaudeUsageSetupBusy = false
 
     @ObservationIgnored
@@ -84,6 +86,9 @@ final class HookInstallationCoordinator {
 
     @ObservationIgnored
     private let kimiHookInstallationManager = KimiHookInstallationManager()
+
+    @ObservationIgnored
+    private let ompExtensionInstallationManager = OMPExtensionInstallationManager()
 
     /// Computed so it always reflects the latest `ClaudeConfigDirectory` setting.
     private var claudeStatusLineInstallationManager: ClaudeStatusLineInstallationManager {
@@ -143,6 +148,10 @@ final class HookInstallationCoordinator {
 
     var kimiHooksInstalled: Bool {
         kimiHookStatus?.managedHooksPresent == true
+    }
+
+    var ompExtensionInstalled: Bool {
+        ompExtensionStatus?.isInstalled == true
     }
 
     var claudeUsageInstalled: Bool {
@@ -376,6 +385,26 @@ final class HookInstallationCoordinator {
         }
 
         return "no managed Kimi hooks"
+    }
+
+    var ompExtensionStatusTitle: String {
+        if ompExtensionInstalled {
+            return "OMP extension installed"
+        }
+
+        return "OMP extension not installed"
+    }
+
+    var ompExtensionStatusSummary: String {
+        guard ompExtensionStatus != nil else {
+            return "Reading ~/.omp/agent/extensions/."
+        }
+
+        if ompExtensionInstalled {
+            return "managed omp extension present"
+        }
+
+        return "no managed OMP extension"
     }
 
     var codexHookStatusTitle: String {
@@ -689,6 +718,16 @@ final class HookInstallationCoordinator {
                     self.onStatusMessage?("Failed to read Kimi hook status: \(error.localizedDescription)")
                 }
             }
+
+            group.addTask { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    let status = try self.ompExtensionInstallationManager.status()
+                    self.ompExtensionStatus = status
+                } catch {
+                    self.onStatusMessage?("Failed to read OMP extension status: \(error.localizedDescription)")
+                }
+            }
         }
     }
 
@@ -740,6 +779,19 @@ final class HookInstallationCoordinator {
                 self.kimiHookStatus = status
             } catch {
                 self.onStatusMessage?("Failed to read Kimi hook status: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func refreshOMPExtensionStatus() {
+        Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                let status = try self.ompExtensionInstallationManager.status()
+                self.ompExtensionStatus = status
+            } catch {
+                self.onStatusMessage?("Failed to read OMP extension status: \(error.localizedDescription)")
             }
         }
     }
@@ -814,6 +866,7 @@ final class HookInstallationCoordinator {
         case .openCode: return !openCodePluginInstalled
         case .gemini: return !geminiHooksInstalled
         case .kimi: return !kimiHooksInstalled
+        case .omp: return !ompExtensionInstalled
         case .claudeUsageBridge: return !claudeUsageInstalled
         }
     }
@@ -838,6 +891,7 @@ final class HookInstallationCoordinator {
             case .openCode: return openCodePluginInstalled
             case .gemini: return geminiHooksInstalled
             case .kimi: return kimiHooksInstalled
+            case .omp: return ompExtensionInstalled
             case .claudeUsageBridge: return claudeUsageInstalled
             }
         }
@@ -1046,6 +1100,54 @@ final class HookInstallationCoordinator {
     func uninstallKimiHooks() {
         updateKimiHooks(userMessage: "Removing Kimi hooks.", intent: .uninstalled) { manager in
             try manager.uninstall()
+        }
+    }
+
+    func installOMPExtension() {
+        isOMPSetupBusy = true
+        onStatusMessage?("Installing OMP extension.")
+
+        Task { [weak self] in
+            guard let self else { return }
+
+            defer { self.isOMPSetupBusy = false }
+
+            do {
+                let status = try self.ompExtensionInstallationManager.install()
+                self.ompExtensionStatus = status
+                self.intentStore.setIntent(.installed, for: .omp)
+                if status.isInstalled {
+                    self.onStatusMessage?("OMP extension is installed. Restart omp to activate.")
+                } else {
+                    self.onStatusMessage?("OMP extension installation incomplete.")
+                }
+            } catch {
+                self.onStatusMessage?("OMP extension install failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func uninstallOMPExtension() {
+        isOMPSetupBusy = true
+        onStatusMessage?("Removing OMP extension.")
+
+        Task { [weak self] in
+            guard let self else { return }
+
+            defer { self.isOMPSetupBusy = false }
+
+            do {
+                let status = try self.ompExtensionInstallationManager.uninstall()
+                self.ompExtensionStatus = status
+                self.intentStore.setIntent(.uninstalled, for: .omp)
+                if status.isInstalled {
+                    self.onStatusMessage?("OMP extension is still present.")
+                } else {
+                    self.onStatusMessage?("OMP extension removed.")
+                }
+            } catch {
+                self.onStatusMessage?("OMP extension uninstall failed: \(error.localizedDescription)")
+            }
         }
     }
 

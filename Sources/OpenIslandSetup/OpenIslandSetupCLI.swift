@@ -28,12 +28,16 @@ private struct SetupCommand {
         case installKimi
         case uninstallKimi
         case statusKimi
+        case installOMP
+        case uninstallOMP
+        case statusOMP
     }
 
     let action: Action
     let codexDirectory: URL
     let claudeDirectory: URL
     let kimiDirectory: URL
+    let ompAgentDirectory: URL
     let hooksBinary: URL?
 
     init(arguments: [String]) throws {
@@ -48,6 +52,7 @@ private struct SetupCommand {
         var codexDirectory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)
         var claudeDirectory = ClaudeConfigDirectory.resolved()
         var kimiDirectory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".kimi", isDirectory: true)
+        var ompAgentDirectory = OMPExtensionInstaller.defaultAgentDirectory()
 
         var index = 1
         while index < arguments.count {
@@ -80,6 +85,13 @@ private struct SetupCommand {
                 }
                 kimiDirectory = URL(fileURLWithPath: arguments[index]).standardizedFileURL
 
+            case "--omp-agent-dir":
+                index += 1
+                guard index < arguments.count else {
+                    throw SetupError.missingValue("--omp-agent-dir")
+                }
+                ompAgentDirectory = URL(fileURLWithPath: arguments[index]).standardizedFileURL
+
             default:
                 throw SetupError.unexpectedArgument(arguments[index])
             }
@@ -94,6 +106,7 @@ private struct SetupCommand {
         self.codexDirectory = codexDirectory
         self.claudeDirectory = claudeDirectory
         self.kimiDirectory = kimiDirectory
+        self.ompAgentDirectory = ompAgentDirectory
         self.hooksBinary = hooksBinary
     }
 
@@ -117,6 +130,12 @@ private struct SetupCommand {
             try uninstallKimi()
         case .statusKimi:
             try statusKimi()
+        case .installOMP:
+            try installOMP()
+        case .uninstallOMP:
+            try uninstallOMP()
+        case .statusOMP:
+            try statusOMP()
         }
     }
 
@@ -233,6 +252,33 @@ private struct SetupCommand {
         print("Kimi dir: \(status.kimiDirectory.path)")
         if FileManager.default.fileExists(atPath: status.configURL.path) {
             print("Preserved unrelated [[hooks]] entries in config.toml.")
+        }
+    }
+
+    private func installOMP() throws {
+        let manager = OMPExtensionInstallationManager(agentDirectory: ompAgentDirectory)
+        let status = try manager.install()
+
+        print("Installed Open Island OMP extension.")
+        print("Extension file: \(status.extensionFileURL.path)")
+    }
+
+    private func uninstallOMP() throws {
+        let manager = OMPExtensionInstallationManager(agentDirectory: ompAgentDirectory)
+        let status = try manager.uninstall()
+
+        print("Removed Open Island OMP extension.")
+        print("Extensions dir: \(status.extensionsDirectory.path)")
+    }
+
+    private func statusOMP() throws {
+        let manager = OMPExtensionInstallationManager(agentDirectory: ompAgentDirectory)
+        let status = try manager.status()
+
+        print("OMP agent dir: \(status.ompAgentDirectory.path)")
+        print("Managed extension present: \(status.isInstalled ? "yes" : "no")")
+        if status.needsUpdate {
+            print("Managed extension needs update (stale copy from an older Open Island version).")
         }
     }
 

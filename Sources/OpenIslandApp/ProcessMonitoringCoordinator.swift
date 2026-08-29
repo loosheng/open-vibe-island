@@ -365,6 +365,8 @@ final class ProcessMonitoringCoordinator {
             payload.sessionID
         case let .cursorSessionMetadataUpdated(payload):
             payload.sessionID
+        case let .ompSessionMetadataUpdated(payload):
+            payload.sessionID
         case let .actionableStateResolved(payload):
             payload.sessionID
         }
@@ -505,6 +507,17 @@ final class ProcessMonitoringCoordinator {
         let hasKimiProcess = activeProcesses.contains { $0.tool == .kimiCLI }
         if hasKimiProcess {
             for session in sessions where session.tool == .kimiCLI && !session.isDemoSession {
+                aliveIDs.insert(session.id)
+            }
+        }
+
+        // OMP sessions are extension-managed and use keys Open Island cannot
+        // recover from ps/lsof. As long as any omp process exists, keep every
+        // tracked OMP session alive so completed sessions don't get evicted by
+        // the hook-managed liveness fallback in SessionState.markProcessLiveness.
+        let hasOMPProcess = activeProcesses.contains { $0.tool == .omp }
+        if hasOMPProcess {
+            for session in sessions where session.tool == .omp && !session.isDemoSession {
                 aliveIDs.insert(session.id)
             }
         }
@@ -1442,6 +1455,8 @@ final class ProcessMonitoringCoordinator {
             return "Cursor \(session.id.prefix(8))"
         case .kimiCLI:
             return "Kimi \(session.id.prefix(8))"
+        case .omp:
+            return "OMP \(session.id.prefix(8))"
         }
     }
 }
