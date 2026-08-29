@@ -40,6 +40,11 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
     public var terminalSessionID: String?
     public var terminalTTY: String?
     public var terminalTitle: String?
+    /// Set by the managed extension when its runtime detects the session is
+    /// an OMP subagent (session file nested in a parent artifacts directory).
+    /// The bridge additionally re-checks the session-file path; both layers
+    /// must agree that this is a main session before it surfaces.
+    public var fromSubagent: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case kind
@@ -56,6 +61,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         case terminalSessionID = "terminal_session_id"
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
+        case fromSubagent = "from_subagent"
     }
 
     public init(
@@ -72,7 +78,8 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         terminalApp: String? = nil,
         terminalSessionID: String? = nil,
         terminalTTY: String? = nil,
-        terminalTitle: String? = nil
+        terminalTitle: String? = nil,
+        fromSubagent: Bool? = nil
     ) {
         self.kind = kind
         self.sessionKey = sessionKey
@@ -88,6 +95,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         self.terminalSessionID = terminalSessionID
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
+        self.fromSubagent = fromSubagent
     }
 
     /// Produces the stable session key for an OMP session. Prefers a SHA-256
@@ -112,6 +120,46 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
 }
 
 public extension OMPEventPayload {
+    /// True when this event originates from an OMP subagent session.
+    ///
+    /// Two independent signals, either of which classifies the event as
+    /// subagent-sourced:
+    /// 1. The managed extension sets `from_subagent` at send time by checking
+    ///    whether the runtime session file lives inside a parent artifacts
+    ///    directory (`dirname + ".jsonl"` exists).
+    /// 2. The bridge re-checks the same path rule in Swift (`OMPEventPayload`
+    ///    is also decoded from wire JSON where a hostile/stale extension
+    ///    could omit the flag).
+    ///
+    /// Main sessions report a cwd-derived key before the session file exists;
+    /// `sessionFile == nil` therefore always classifies as main.
+    var isSubagentSession: Bool {
+        if fromSubagent == true {
+            return true
+        }
+        guard let sessionFile, !sessionFile.isEmpty else {
+            return false
+        }
+        return OMPEventPayload.pathIndicatesSubagent(sessionFile)
+    }
+
+    /// OMP nests subagent session files inside the parent session's artifacts
+    /// directory: `<parent>.jsonl` minus its suffix becomes the artifacts dir,
+    /// and each child writes `<parent-dir>/<AgentId>.jsonl`. So a session file
+    /// whose containing directory itself corresponds to an existing session
+    /// JSONL (`<dirname>.jsonl`) is a subagent transcript. This mirrors omp's
+    /// own `resolveBreadcrumbToInteractiveRoot` walk-up rule.
+    static func pathIndicatesSubagent(_ sessionFile: String) -> Bool {
+        let directory = (sessionFile as NSString).deletingLastPathComponent
+        guard !directory.isEmpty else {
+            return false
+        }
+        guard let siblingJSONL = (directory as NSString).appendingPathExtension("jsonl") else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: siblingJSONL)
+    }
+
     var workspaceName: String {
         WorkspaceNameResolver.workspaceName(for: cwd)
     }

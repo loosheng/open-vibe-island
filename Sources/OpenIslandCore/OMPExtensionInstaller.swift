@@ -211,6 +211,7 @@ public enum OMPExtensionModule {
     // is never disturbed. Protocol: newline-delimited JSON envelopes
     // { "type": "command", "command": { "type": "processOMPEvent", "ompEvent": {...} } }.
     import * as net from "node:net";
+    import * as fs from "node:fs";
     import * as os from "node:os";
     import * as path from "node:path";
 
@@ -299,16 +300,42 @@ public enum OMPExtensionModule {
         };
       }
 
+      function sessionFileOf() {
+        return typeof pi?.sessionManager?.getSessionFile === "function"
+          ? pi.sessionManager.getSessionFile()
+          : undefined;
+      }
+
+      // OMP nests subagent session files inside the parent session's artifacts
+      // directory: `<parent>.jsonl` minus its suffix becomes the artifacts dir,
+      // and each child writes `<parent-dir>/<AgentId>.jsonl`. A session file
+      // whose containing directory corresponds to an existing session JSONL is
+      // therefore a subagent transcript (same rule as omp's
+      // resolveBreadcrumbToInteractiveRoot walk-up). Main sessions report a
+      // cwd-derived key before their file exists, so undefined => main.
+      function isSubagentSession() {
+        const sessionFile = sessionFileOf();
+        if (!sessionFile) return false;
+        try {
+          // Child transcripts live at <parent-stem>/<AgentId>.jsonl where
+          // <parent-stem>.jsonl is the parent session file in the same
+          // directory as <parent-stem>/ ... i.e. the file's containing
+          // directory itself corresponds to a session JSONL one level up:
+          // dirname(sessionFile) + ".jsonl" exists => subagent.
+          return fs.existsSync(path.dirname(sessionFile) + ".jsonl");
+        } catch {
+          return false;
+        }
+      }
+
       function baseEvent(kind, extra) {
-        const sessionFile =
-          typeof pi?.sessionManager?.getSessionFile === "function"
-            ? pi.sessionManager.getSessionFile()
-            : undefined;
+        const sessionFile = sessionFileOf();
         return {
           kind,
           session_key: sessionFile ? "omp:" + sessionFile : "omp:" + process.cwd(),
           cwd: process.cwd(),
           session_file: sessionFile || undefined,
+          from_subagent: isSubagentSession(),
           ...terminalMetadata(),
           ...extra,
         };
@@ -344,10 +371,12 @@ public enum OMPExtensionModule {
       connect();
 
       pi.on("before_agent_start", (event) => {
+        if (isSubagentSession()) return;
         send(baseEvent("prompt", { prompt: clip(event?.prompt, 400) }));
       });
 
       pi.on("tool_call", (event) => {
+        if (isSubagentSession()) return undefined;
         const input = event?.input ?? {};
         const preview =
           typeof input.command === "string"
@@ -369,6 +398,7 @@ public enum OMPExtensionModule {
       });
 
       pi.on("tool_result", (event) => {
+        if (isSubagentSession()) return;
         send(
           baseEvent("toolResult", {
             tool_name: event?.toolName,
@@ -378,6 +408,7 @@ public enum OMPExtensionModule {
       });
 
       pi.on("session_stop", (event) => {
+        if (isSubagentSession()) return;
         send(
           baseEvent("stop", {
             last_assistant_message: clip(lastAssistantText() ?? event?.last_assistant_message, 400),
@@ -387,7 +418,9 @@ public enum OMPExtensionModule {
       });
 
       pi.on("session_shutdown", () => {
-        send(baseEvent("sessionEnd", {}));
+        if (!isSubagentSession()) {
+          send(baseEvent("sessionEnd", {}));
+        }
         disposed = true;
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);

@@ -262,4 +262,78 @@ struct OMPHooksTests {
         #expect(state.session(id: session.id)?.isSessionEnded == true)
         #expect(state.session(id: session.id)?.isVisibleInIsland == false)
     }
+
+    // MARK: - Subagent suppression
+
+    @Test
+    func pathIndicatesSubagentMatchesOMPLayout() throws {
+        // Mirror omp's on-disk layout: main session at
+        // <sessionsDir>/<stem>.jsonl, subagent at <sessionsDir>/<stem>/<AgentId>.jsonl.
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("omp-layout-\(UUID().uuidString)", isDirectory: true)
+        let sessionsDir = root.appendingPathComponent("sessions")
+        let stem = "2026-01-01T00-00-00-000Z_00000000-0000-0000-0000-000000000000"
+        let artifactsDir = sessionsDir.appendingPathComponent(stem, isDirectory: true)
+        try FileManager.default.createDirectory(at: artifactsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let mainFile = sessionsDir.appendingPathComponent(stem + ".jsonl")
+        try "{}".write(to: mainFile, atomically: true, encoding: .utf8)
+        let subFile = artifactsDir.appendingPathComponent("Helper.jsonl")
+        try "{}".write(to: subFile, atomically: true, encoding: .utf8)
+
+        #expect(!OMPEventPayload.pathIndicatesSubagent(mainFile.path))
+        #expect(OMPEventPayload.pathIndicatesSubagent(subFile.path))
+        // A session file whose parent dir has no sibling .jsonl is main.
+        let other = root.appendingPathComponent("other.jsonl")
+        try "{}".write(to: other, atomically: true, encoding: .utf8)
+        #expect(!OMPEventPayload.pathIndicatesSubagent(other.path))
+    }
+
+    @Test
+    func fromSubagentFlagClassifiesEvent() {
+        var payload = OMPEventPayload(kind: .stop, sessionKey: "omp:x", cwd: "/tmp")
+        #expect(!payload.isSubagentSession)
+
+        payload.fromSubagent = true
+        #expect(payload.isSubagentSession)
+
+        // Extension flag survives wire coding.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .millisecondsSince1970
+        let data = try! encoder.encode(payload)
+        let decoded = try! JSONDecoder().decode(OMPEventPayload.self, from: data)
+        #expect(decoded.isSubagentSession)
+        #expect(String(data: data, encoding: .utf8)!.contains("\"from_subagent\":true"))
+    }
+
+    @Test
+    func nilSessionFileIsNeverSubagent() {
+        let payload = OMPEventPayload(
+            kind: .prompt,
+            sessionKey: "omp:cwd",
+            cwd: "/tmp",
+            prompt: "hi"
+        )
+        #expect(payload.sessionFile == nil)
+        #expect(!payload.isSubagentSession)
+    }
+
+    @Test
+    func moduleSourceSuppressesSubagentEvents() {
+        let source = OMPExtensionInstaller.moduleSource
+        #expect(source.contains("isSubagentSession"))
+        // Every handler must guard before sending.
+        for handler in ["before_agent_start", "tool_call", "tool_result", "session_stop", "session_shutdown"] {
+            let handlerRange = source.range(of: handler)!
+            let afterHandler = source[handlerRange.upperBound...]
+            let guardRange = afterHandler.range(of: "isSubagentSession()")
+            #expect(guardRange != nil, "handler \(handler) lacks subagent guard")
+            if let guardRange {
+                let sendRange = afterHandler.range(of: "send(")
+                #expect(sendRange != nil && guardRange.lowerBound < sendRange!.lowerBound,
+                        "guard must precede send in \(handler)")
+            }
+        }
+    }
 }

@@ -1313,6 +1313,28 @@ public final class BridgeServer: @unchecked Sendable {
     }
 
     private func handleOMPEvent(_ payload: OMPEventPayload, from clientID: UUID) {
+        // Defense-in-depth: the OMP extension suppresses subagent sessions at
+        // the source, but a stale/misbehaving extension must not surface
+        // subagent transcripts as island sessions either. OMP nests subagent
+        // session files inside the parent session's artifacts directory
+        // (`<parent>.jsonl` minus suffix / `<AgentId>.jsonl`), so a session
+        // file whose containing directory itself corresponds to a session
+        // JSONL identifies a subagent. Main sessions (no session file yet,
+        // cwd-derived key) are never classified as subagents.
+        if payload.isSubagentSession {
+            send(.response(.acknowledged), to: clientID)
+            return
+        }
+
+        // A session end for a session Open Island never saw is a no-op; the
+        // extension reports `sessionEnd` on every omp exit, including runs
+        // that started before Open Island launched (or with hooks declined).
+        // Emitting would otherwise materialize a phantom completed card.
+        if payload.kind == .sessionEnd, !hasSession(id: payload.sessionKey) {
+            send(.response(.acknowledged), to: clientID)
+            return
+        }
+
         switch payload.kind {
         case .sessionStart:
             emit(
