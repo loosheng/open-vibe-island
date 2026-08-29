@@ -50,7 +50,7 @@ Open Island 驻留在 Mac 的**刘海区域**（或顶部栏），为你的 AI c
 
 ## 支持的 Agents 和终端
 
-**10 个 Agents**：Claude Code、Codex、Cursor、Gemini CLI、Kimi CLI、OpenCode、Qoder、Qwen Code、Factory、CodeBuddy
+**11 个 Agents**：Claude Code、Codex、Cursor、Gemini CLI、Kimi CLI、OMP、OpenCode、Qoder、Qwen Code、Factory、CodeBuddy
 
 **15+ 终端和 IDE**：Terminal.app、Ghostty、iTerm2、WezTerm、Zellij、tmux、cmux、Kaku、VS Code、Cursor、Windsurf、Trae、Zed、JetBrains 全家桶（IDEA、WebStorm、PyCharm、GoLand、CLion、RubyMine、PhpStorm、Rider、RustRover）
 
@@ -280,6 +280,14 @@ AI coding 正在成为日常开发流程的一部分，但围绕它的控制层�
   swift run OpenIslandSetup installKimi    # 把受管 [[hooks]] 条目写入 ~/.kimi/config.toml
   swift run OpenIslandSetup statusKimi     # 查看受管 hooks 是否已安装
   swift run OpenIslandSetup uninstallKimi  # 移除受管条目，保留用户自定义的 [[hooks]]
+  ```
+
+- **OMP**（Oh My Pi）— 进程内扩展集成，通过 `~/.omp/agent/extensions/` 配置（OMP 没有 stdin/stdout hook 协议，Open Island 交付受管 TypeScript 扩展，由 OMP 自身的扩展运行时加载）。订阅 `before_agent_start`、`tool_call`、`tool_result`、`session_stop`、`session_shutdown` 事件。支持会话可见性与工具活动卡片；仅观察（审批提示仍由 OMP 自己的 TUI 处理）。故障开放（fail-open）：扩展绝不向 agent 循环抛出异常。可以从设置窗口管理安装，或通过 CLI：
+
+  ```sh
+  swift run OpenIslandSetup installOMP    # 安装 open-island-omp.ts 到 ~/.omp/agent/extensions/
+  swift run OpenIslandSetup statusOMP     # 查看受管扩展是否已安装
+  swift run OpenIslandSetup uninstallOMP  # 仅移除受管扩展（marker 保护）
   ```
 
 ### 终端支持

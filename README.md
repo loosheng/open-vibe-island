@@ -50,7 +50,7 @@ Think of it as an open-source [Vibe Island](https://vibeisland.app/) — **free,
 
 ## Supported Agents & Terminals
 
-**10 agents**: Claude Code, Codex, Cursor, Gemini CLI, Kimi CLI, OpenCode, Qoder, Qwen Code, Factory, CodeBuddy
+**11 agents**: Claude Code, Codex, Cursor, Gemini CLI, Kimi CLI, OMP, OpenCode, Qoder, Qwen Code, Factory, CodeBuddy
 
 **15+ terminals & IDEs**: Terminal.app, Ghostty, iTerm2, WezTerm, Zellij, tmux, cmux, Kaku, VS Code, Cursor, Windsurf, Trae, Zed, JetBrains IDEs (IDEA, WebStorm, PyCharm, GoLand, CLion, RubyMine, PhpStorm, Rider, RustRover)
 
@@ -73,6 +73,7 @@ Think of it as an open-source [Vibe Island](https://vibeisland.app/) — **free,
 | **Cursor** | Supported | Hook integration via `~/.cursor/hooks.json`, session tracking, workspace jump-back |
 | **Gemini CLI** | Supported | Hook integration via `~/.gemini/settings.json`, session tracking, fire-and-forget events |
 | **Kimi CLI** | Supported | Hook integration via `~/.kimi/config.toml` `[[hooks]]`, session tracking, permission flow (reuses Claude payload) |
+| **OMP** | Supported | In-process extension via `~/.omp/agent/extensions/`, session tracking, observe-only tool activity (no approval takeover — OMP's TUI owns approvals) |
 
 ### Terminals & IDEs
 
@@ -278,6 +279,14 @@ Developers who already live in the terminal and want a better way to work with c
   swift run OpenIslandSetup installKimi    # write [[hooks]] entries into ~/.kimi/config.toml
   swift run OpenIslandSetup statusKimi     # report whether managed hooks are present
   swift run OpenIslandSetup uninstallKimi  # remove managed entries, preserve user-authored [[hooks]]
+  ```
+
+- **OMP** (Oh My Pi) — In-process extension integration via `~/.omp/agent/extensions/` (OMP has no stdin/stdout hook protocol, so Open Island ships a managed TypeScript extension loaded by OMP's own extension runtime). Subscribes to `before_agent_start`, `tool_call`, `tool_result`, `session_stop`, and `session_shutdown`. Session visibility plus tool-activity cards; observe-only (OMP's TUI owns approval prompts). Fail-open: the extension never throws into the agent loop. Manage installation from the Settings window, or via CLI:
+
+  ```sh
+  swift run OpenIslandSetup installOMP    # install open-island-omp.ts into ~/.omp/agent/extensions/
+  swift run OpenIslandSetup statusOMP     # report whether the managed extension is present
+  swift run OpenIslandSetup uninstallOMP  # remove the managed extension only (marker-protected)
   ```
 
 ### Terminal Support

@@ -1,6 +1,6 @@
 # OMP (Oh My Pi) Integration Plan
 
-Status: active plan — not yet implemented.
+Status: implemented (branch docs/omp-integration-plan). End-to-end verified against OMP 18.0.10 on 2026-08-29.
 
 ## Problem
 
