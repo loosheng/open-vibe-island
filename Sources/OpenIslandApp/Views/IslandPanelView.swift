@@ -207,36 +207,86 @@ struct IslandPanelView: View {
         let outerBottomPadding: CGFloat = 0
         let openedWidth = max(0, layoutWidth - outerHorizontalPadding)
         let openedHeight = max(closedNotchHeight, layoutHeight - outerBottomPadding)
+        let closedWidth = closedPillWidth
+        let chromeWidth = usesOpenedVisualState ? openedWidth : closedWidth
+        let chromeHeight = usesOpenedVisualState ? openedHeight : closedNotchHeight
+        let topProfile: OpenedIslandSurfaceShape.TopProfile = usesNotchAwareOpenedHeader ? .notch : .topBar
+        let radii = OpenedIslandSurfaceShape.chromeRadii(
+            isOpened: usesOpenedVisualState,
+            topProfile: topProfile,
+            closedHeight: closedNotchHeight
+        )
+        let surfaceShape = OpenedIslandSurfaceShape(
+            topProfile: topProfile,
+            topCornerRadius: radii.top,
+            bottomCornerRadius: radii.bottom
+        )
 
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                if shouldRenderOpenedSurface {
-                    openedSurface(width: openedWidth, height: openedHeight)
-                        .opacity(usesOpenedVisualState ? 1 : 0)
-                        .allowsHitTesting(usesOpenedVisualState)
-                }
+                surfaceShape
+                    .fill(V6Palette.ink)
 
-                v6ClosedSurface()
-                    .opacity(usesOpenedVisualState ? 0 : 1)
-                    .allowsHitTesting(!usesOpenedVisualState)
+                VStack(spacing: 0) {
+                    ZStack {
+                        v6ClosedSurface()
+                            .opacity(usesOpenedVisualState ? 0 : 1)
+                            .allowsHitTesting(!usesOpenedVisualState)
+
+                        if shouldRenderOpenedSurface {
+                            openedHeaderContent
+                                .frame(width: openedWidth, height: closedNotchHeight)
+                                .opacity(usesOpenedVisualState ? 1 : 0)
+                                .allowsHitTesting(usesOpenedVisualState)
+                        }
+                    }
+                    .frame(width: chromeWidth, height: closedNotchHeight)
+                    .clipped()
+
+                    if shouldRenderOpenedSurface {
+                        openedContent
+                            .frame(width: openedWidth, alignment: .top)
+                            .frame(
+                                width: chromeWidth,
+                                height: max(0, chromeHeight - closedNotchHeight),
+                                alignment: .top
+                            )
+                            .clipped()
+                            .allowsHitTesting(usesOpenedVisualState)
+                    }
+                }
+                .frame(width: chromeWidth, height: chromeHeight, alignment: .top)
+                .clipped()
             }
-            .frame(maxWidth: .infinity, alignment: .top)
+            .frame(width: chromeWidth, height: chromeHeight, alignment: .top)
+            .clipShape(surfaceShape)
+            .contentShape(surfaceShape)
+            .overlay {
+                surfaceShape
+                    .stroke(Color.white.opacity(usesOpenedVisualState ? 0.07 : 0), lineWidth: 1)
+            }
+            .scaleEffect(isPopping ? 1.04 : 1, anchor: .top)
+            .animation(popAnimation, value: isPopping)
+            .scaleEffect(
+                usesOpenedVisualState ? 1 : (isHovering ? IslandChromeMetrics.closedHoverScale : 1),
+                anchor: .top
+            )
+            .onHover { hovering in
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) {
+                    isHovering = hovering
+                }
+            }
+            .onTapGesture {
+                if model.notchStatus != .opened {
+                    model.notchOpen(reason: .click)
+                }
+            }
         }
-        .scaleEffect(usesOpenedVisualState ? 1 : (isHovering ? IslandChromeMetrics.closedHoverScale : 1), anchor: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .padding(.horizontal, panelShadowHorizontalInset)
         .padding(.bottom, panelShadowBottomInset)
         .animation(notchTransitionAnimation, value: model.notchStatus)
         .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.8)) {
-                isHovering = hovering
-            }
-        }
-        .onTapGesture {
-            if model.notchStatus != .opened {
-                model.notchOpen(reason: .click)
-            }
-        }
     }
 
     private func syncOpenedSurfaceMount(with status: NotchStatus, immediate: Bool = false) {
@@ -264,14 +314,12 @@ struct IslandPanelView: View {
 
     // MARK: - v6 closed surface
 
-    /// Closed island per v6 spec. Renders the flat-top pill with the
-    /// UnifiedBars glyph, respecting the user's right-slot / center-label
-    /// preferences. AppModel is @Observable so any change to sessions /
-    /// preferences re-renders this automatically; UnifiedBars runs its own
-    /// TimelineView internally for bar animation.
+    /// Closed island per v6 spec. Renders the glyph / label / right-slot
+    /// content; the shared chrome owns the ink fill so open/close can
+    /// interpolate one shape instead of crossfading two.
     @ViewBuilder
     private func v6ClosedSurface() -> some View {
-        let layout: V6ClosedLayout = isExternalDisplayPlacement ? .external : .macbook
+        let layout = closedPillLayout
         let physicalNotchWidth: CGFloat = targetOverlayScreen?.notchSize.width ?? 180
         V6ClosedPill(
             mode: model.islandClosedMode,
@@ -280,54 +328,28 @@ struct IslandPanelView: View {
             layout: layout,
             height: closedNotchHeight,
             physicalNotchWidth: layout == .macbook ? physicalNotchWidth : 0,
-            minWidth: 70
+            minWidth: V6ClosedPill.defaultMinWidth,
+            drawsBackground: false
         )
-        .scaleEffect(isPopping ? 1.04 : 1, anchor: .top)
-        .animation(popAnimation, value: isPopping)
-    }
-
-    // MARK: - Opened surface
-
-    @ViewBuilder
-    private func openedSurface(width openedWidth: CGFloat, height openedHeight: CGFloat) -> some View {
-        let horizontalInset = 0.0
-        let bottomInset = 0.0
-        let surfaceWidth = openedWidth + (horizontalInset * 2)
-        let surfaceHeight = openedHeight + bottomInset
-        let surfaceShape = OpenedIslandSurfaceShape(
-            topProfile: usesNotchAwareOpenedHeader ? .notch : .topBar
-        )
-
-        ZStack(alignment: .top) {
-            surfaceShape
-                .fill(V6Palette.ink)
-                .frame(width: surfaceWidth, height: surfaceHeight)
-
-            VStack(spacing: 0) {
-                openedHeaderContent
-                    .frame(height: closedNotchHeight)
-
-                openedContent
-                    .frame(width: openedWidth)
-                    .frame(maxHeight: max(0, openedHeight - closedNotchHeight), alignment: .top)
-                    .clipped()
-            }
-            .frame(width: openedWidth, height: openedHeight, alignment: .top)
-            .padding(.horizontal, horizontalInset)
-            .padding(.bottom, bottomInset)
-            .clipShape(surfaceShape)
-            .overlay {
-                surfaceShape
-                    .stroke(Color.white.opacity(0.07), lineWidth: 1)
-            }
-        }
-        .frame(width: surfaceWidth, height: surfaceHeight, alignment: .top)
     }
 
     // MARK: - Closed state
 
-    private var closedNotchWidth: CGFloat {
-        (targetOverlayScreen ?? NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }))?.notchSize.width ?? NSScreen.externalDisplayNotchWidth
+    private var closedPillLayout: V6ClosedLayout {
+        isExternalDisplayPlacement ? .external : .macbook
+    }
+
+    private var closedPillWidth: CGFloat {
+        let layout = closedPillLayout
+        let physicalNotchWidth: CGFloat = targetOverlayScreen?.notchSize.width ?? 180
+        return V6ClosedPill.width(
+            layout: layout,
+            height: closedNotchHeight,
+            physicalNotchWidth: layout == .macbook ? physicalNotchWidth : 0,
+            label: layout == .external ? model.islandClosedLabel() : nil,
+            rightSlot: model.islandClosedRightSlotContent(),
+            minWidth: V6ClosedPill.defaultMinWidth
+        )
     }
 
     private var closedNotchHeight: CGFloat {
