@@ -49,7 +49,10 @@ struct TerminalJumpTargetResolver {
     ) -> [String: JumpTarget] {
         guard !sessions.isEmpty else { return [:] }
 
-        let ghosttySessions = sessions.filter { normalizedTerminalName(for: $0.jumpTarget?.terminalApp) == "ghostty" }
+        let ghosttySessions = sessions.filter {
+            let name = normalizedTerminalName(for: $0.jumpTarget?.terminalApp)
+            return name == "ghostty" || name == "herdr"
+        }
         let terminalSessions = sessions.filter { normalizedTerminalName(for: $0.jumpTarget?.terminalApp) == "terminal" }
         let weztermFamilySessions = sessions.filter {
             let name = normalizedTerminalName(for: $0.jumpTarget?.terminalApp)
@@ -84,7 +87,9 @@ struct TerminalJumpTargetResolver {
             let ghosttySnapshots = fetchGhosttySnapshots()
             if let snapshots = ghosttySnapshots {
                 let allGhosttyCandidates = sessions.filter {
-                    normalizedTerminalName(for: $0.jumpTarget?.terminalApp) == "ghostty"
+                    let name = normalizedTerminalName(for: $0.jumpTarget?.terminalApp)
+                    return name == "ghostty"
+                        || name == "herdr"
                         || ($0.jumpTarget?.terminalApp == nil && $0.jumpTarget == nil)
                 }
                 let matched = matchGhosttySnapshots(snapshots, to: allGhosttyCandidates, activeProcesses: activeProcesses)
@@ -145,10 +150,12 @@ struct TerminalJumpTargetResolver {
         var claimedSnapshotIDs: Set<String> = []
 
         // Pass 1: exact session ID match via terminal session ID.
+        // Ignore herdr layout IDs (`wN:tN`) — those are not Ghostty UUIDs.
         for snapshot in snapshots where !claimedSnapshotIDs.contains(snapshot.sessionID) {
             if let session = sessions.first(where: {
                 !claimedSessionIDs.contains($0.id)
                     && nonEmptyValue($0.jumpTarget?.terminalSessionID) == snapshot.sessionID
+                    && !isHerdrLayoutID($0.jumpTarget?.terminalSessionID)
             }) {
                 assignments[session.id] = snapshot
                 claimedSessionIDs.insert(session.id)
@@ -156,12 +163,17 @@ struct TerminalJumpTargetResolver {
             }
         }
 
-        // Pass 2: working directory match.
+        // Pass 2: unique working directory match. Multiple herdr/Ghostty
+        // tabs commonly share one cwd; never assign the first match.
         for snapshot in snapshots where !claimedSnapshotIDs.contains(snapshot.sessionID) {
             let snapshotCWD = normalizedPathForMatching(snapshot.workingDirectory)
+            guard let snapshotCWD else { continue }
+            let cwdMatches = snapshots.filter {
+                normalizedPathForMatching($0.workingDirectory) == snapshotCWD
+            }
+            guard cwdMatches.count == 1 else { continue }
             if let session = sessions.first(where: {
                 !claimedSessionIDs.contains($0.id)
-                    && snapshotCWD != nil
                     && normalizedPathForMatching($0.jumpTarget?.workingDirectory) == snapshotCWD
             }) {
                 assignments[session.id] = snapshot
@@ -785,6 +797,16 @@ struct TerminalJumpTargetResolver {
 
     private func needsGhosttyProbe(_ session: AgentSession) -> Bool {
         session.jumpTarget == nil && session.isProcessAlive
+    }
+
+    private func isHerdrLayoutID(_ value: String?) -> Bool {
+        guard let lowered = value?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased(),
+              !lowered.isEmpty else {
+            return false
+        }
+        return lowered.range(of: #"^w\d+:[tp]\d+$"#, options: .regularExpression) != nil
     }
 
     private func normalizedTerminalName(for value: String?) -> String? {

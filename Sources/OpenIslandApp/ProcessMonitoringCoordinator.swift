@@ -1383,8 +1383,6 @@ final class ProcessMonitoringCoordinator {
             return "WezTerm"
         case "zellij":
             return "Zellij"
-        case "herdr":
-            return "herdr"
         // VS Code family
         case "vscode", "code", "visual studio code":
             return "VS Code"

@@ -82,13 +82,11 @@ struct OMPHooksTests {
     }
 
     @Test
-    func moduleSourceDetectsHerdrBeforeHostTerminal() {
+    func moduleSourceCapturesGhosttySessionIDForHostedHerdr() {
         let source = OMPExtensionInstaller.moduleSource
-        #expect(source.contains("HERDR_TAB_ID"))
-        #expect(source.contains("terminalApp = \"herdr\""))
-        let herdrIndex = source.range(of: "HERDR_ENV")?.lowerBound
-        let ghosttyIndex = source.range(of: "GHOSTTY_RESOURCES_DIR")?.lowerBound
-        #expect(herdrIndex != nil && ghosttyIndex != nil && herdrIndex! < ghosttyIndex!)
+        #expect(source.contains("ghosttyFocusedSessionID"))
+        #expect(source.contains("cachedGhosttySessionID"))
+        #expect(!source.contains("terminalApp = \"herdr\""))
     }
 
     @Test

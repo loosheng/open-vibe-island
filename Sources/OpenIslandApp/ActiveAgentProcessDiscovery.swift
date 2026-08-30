@@ -517,11 +517,6 @@ struct ActiveAgentProcessDiscovery {
             return "Warp"
         }
 
-        let firstToken = lowered.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? lowered
-        if firstToken == "herdr" || firstToken.hasSuffix("/herdr") {
-            return "herdr"
-        }
-
         if lowered.hasSuffix("/zellij") {
             return "Zellij"
         }

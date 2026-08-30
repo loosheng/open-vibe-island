@@ -228,7 +228,7 @@ public enum OMPExtensionModule {
       let reconnectDelay = RECONNECT_BASE_MS;
       let reconnectTimer = null;
       let disposed = false;
-
+      let cachedGhosttySessionID = undefined;
       function currentSocketPath() {
         const override = process.env.OPEN_ISLAND_SOCKET_PATH;
         if (override) return override;
@@ -283,26 +283,41 @@ public enum OMPExtensionModule {
         reconnectDelay = Math.min(reconnectDelay * 2, RECONNECT_MAX_MS);
       }
 
+      function ghosttyFocusedSessionID() {
+        if (cachedGhosttySessionID) return cachedGhosttySessionID;
+        try {
+          const { execFileSync } = require("node:child_process");
+          const out = execFileSync(
+            "/usr/bin/osascript",
+            [
+              "-e",
+              'tell application "Ghostty"\\nif not (it is running) then return ""\\ntell focused terminal of selected tab of front window\\nreturn (id as text)\\nend tell\\nend tell',
+            ],
+            { encoding: "utf8", timeout: 1500, stdio: ["ignore", "pipe", "ignore"] }
+          );
+          const id = String(out || "").trim();
+          if (id) cachedGhosttySessionID = id;
+          return cachedGhosttySessionID;
+        } catch {
+          return undefined;
+        }
+      }
+
       function terminalMetadata() {
         const env = process.env;
         let terminalApp = env.TERM_PROGRAM || undefined;
-        let terminalSessionID = env.ITERM_SESSION_ID || env.CMUX_SURFACE_ID || undefined;
-        // Multiplexers run inside a host terminal. Detect them first so jump
-        // targets the herdr/cmux tab instead of opening a new host tab.
-        if (env.HERDR_ENV === "1" || env.HERDR_TAB_ID || env.HERDR_SOCKET_PATH) {
-          terminalApp = "herdr";
-          terminalSessionID = env.HERDR_TAB_ID || terminalSessionID;
-        } else if (env.CMUX_WORKSPACE_ID || env.CMUX_SOCKET_PATH) {
-          terminalApp = "cmux";
-          terminalSessionID = env.CMUX_SURFACE_ID || terminalSessionID;
-        } else if (env.GHOSTTY_RESOURCES_DIR) terminalApp = "Ghostty";
+        if (env.GHOSTTY_RESOURCES_DIR || env.TERM_PROGRAM === "ghostty") terminalApp = "Ghostty";
         else if (env.ITERM_SESSION_ID || env.LC_TERMINAL === "iTerm2") terminalApp = "iTerm";
+        else if (env.CMUX_WORKSPACE_ID || env.CMUX_SOCKET_PATH) terminalApp = "cmux";
         else if (env.WARP_IS_LOCAL_SHELL_SESSION) terminalApp = "Warp";
         else if (env.TERM_PROGRAM === "Apple_Terminal") terminalApp = "Terminal";
         else if (env.TERM_PROGRAM === "WezTerm") terminalApp = "WezTerm";
         return {
           terminal_app: terminalApp,
-          terminal_session_id: terminalSessionID,
+          terminal_session_id:
+            env.ITERM_SESSION_ID ||
+            env.CMUX_SURFACE_ID ||
+            (terminalApp === "Ghostty" ? ghosttyFocusedSessionID() : undefined),
           terminal_tty: env.TTY_PATH || undefined,
           terminal_title: env.terminal_title || undefined,
         };

@@ -87,7 +87,7 @@ Think of it as an open-source [Vibe Island](https://vibeisland.app/) — **free,
 | **iTerm2** | Full | Jump-back with session ID / TTY matching |
 | **tmux** (multiplexer) | Full | Jump-back with session/window/pane targeting |
 | **Zellij** | Full | Jump-back via CLI pane/tab targeting |
-| **herdr** (multiplexer) | Full | Jump-back via `herdr tab focus` |
+| **herdr** (in Ghostty) | Full | Jump-back via host Ghostty tab ID matching |
 | **VS Code** | Workspace | Activate workspace via `code` CLI |
 | **Cursor** | Workspace | Activate workspace via `cursor` CLI |
 | **Windsurf** | Workspace | Activate workspace via `windsurf` CLI |
@@ -292,7 +292,7 @@ Developers who already live in the terminal and want a better way to work with c
 
 ### Terminal Support
 
-- **Terminal.app**, **Ghostty**, **cmux**, **Kaku**, **WezTerm**, **iTerm2**, **Zellij**, and **herdr** — Full jump-back support with session attachment matching (cmux via Unix socket API, Kaku/WezTerm/Zellij via CLI pane targeting, herdr via `herdr tab focus`, iTerm2 via AppleScript session/TTY probe)
+- **Terminal.app**, **Ghostty**, **cmux**, **Kaku**, **WezTerm**, **iTerm2**, **Zellij**, and **herdr** — Full jump-back support with session attachment matching (cmux via Unix socket API, Kaku/WezTerm/Zellij via CLI pane targeting, herdr via host Ghostty tab ID matching, iTerm2 via AppleScript session/TTY probe)
 - **VS Code**, **VS Code Insiders**, **Cursor**, **Windsurf**, **Trae**, **Zed** — Workspace-level jump via respective CLI / app activation (`code -r`, `cursor -r`, Zed app, etc.)
 - **JetBrains IDEs** (IntelliJ IDEA, WebStorm, PyCharm, GoLand, CLion, RubyMine, PhpStorm, Rider, RustRover) — Workspace-level jump via IDE CLI launcher
 - **Warp** — Precision tab jump via SQLite pane lookup, pid-based sibling-tab disambiguation, and AX menu click

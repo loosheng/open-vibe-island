@@ -228,7 +228,7 @@ struct GeminiHooksTests {
     }
 
     @Test
-    func geminiInferTerminalAppRecognizesHerdrOverLeakedHostTerminal() {
+    func geminiInferTerminalAppUsesGhosttyHostWhenHerdrIsPresent() {
         var locatorCalls = 0
         let payload = GeminiHookPayload(
             cwd: "/tmp/demo",
@@ -238,21 +238,20 @@ struct GeminiHooksTests {
             environment: [
                 "HERDR_ENV": "1",
                 "HERDR_TAB_ID": "w4:t3",
-                "ITERM_SESSION_ID": "w0t0p0:ABC",
                 "TERM_PROGRAM": "ghostty",
                 "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
             ],
             currentTTYProvider: { nil },
             terminalLocatorProvider: { _ in
                 locatorCalls += 1
-                return (sessionID: "host-wrong", tty: nil, title: "wrong")
+                return (sessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16", tty: nil, title: "omp")
             }
         )
 
-        #expect(payload.terminalApp == "herdr")
-        #expect(payload.terminalSessionID == "w4:t3")
-        #expect(payload.defaultJumpTarget.terminalApp == "herdr")
-        #expect(locatorCalls == 0)
+        #expect(payload.terminalApp == "Ghostty")
+        #expect(payload.terminalSessionID == "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16")
+        #expect(payload.defaultJumpTarget.terminalApp == "Ghostty")
+        #expect(locatorCalls == 1)
     }
 
     @Test

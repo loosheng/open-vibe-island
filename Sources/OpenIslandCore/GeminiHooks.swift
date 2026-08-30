@@ -220,18 +220,13 @@ public extension GeminiHookPayload {
             payload.terminalApp = inferTerminalApp(from: environment)
         }
 
-        if isHerdrTerminalApp(payload.terminalApp), payload.terminalSessionID == nil {
-            payload.terminalSessionID = environment["HERDR_TAB_ID"]
-        }
 
         if payload.terminalTTY == nil {
             payload.terminalTTY = currentTTYProvider()
         }
 
         let useLocator: Bool
-        if isCmuxTerminalApp(payload.terminalApp)
-            || isZellijTerminalApp(payload.terminalApp)
-            || isHerdrTerminalApp(payload.terminalApp) {
+        if isCmuxTerminalApp(payload.terminalApp) || isZellijTerminalApp(payload.terminalApp) {
             useLocator = false
         } else if let terminalApp = payload.terminalApp, isGhosttyTerminalApp(terminalApp) {
             switch payload.hookEventName {
@@ -263,7 +258,7 @@ public extension GeminiHookPayload {
     }
 
     private static let noLocatorTerminalApps: Set<String> = [
-        "cmux", "kaku", "wezterm", "zellij", "herdr",
+        "cmux", "kaku", "wezterm", "zellij",
         "vs code", "vs code insiders", "cursor", "windsurf", "trae",
         "intellij idea", "webstorm", "pycharm", "goland", "clion",
         "rubymine", "phpstorm", "rider", "rustrover"
@@ -335,15 +330,6 @@ public extension GeminiHookPayload {
         terminalApp?.lowercased() == "zellij"
     }
 
-    private func isHerdrTerminalApp(_ terminalApp: String?) -> Bool {
-        terminalApp?.lowercased() == "herdr"
-    }
-
-    private func isHerdrEnvironment(_ environment: [String: String]) -> Bool {
-        environment["HERDR_ENV"] == "1"
-            || environment["HERDR_TAB_ID"] != nil
-            || environment["HERDR_SOCKET_PATH"] != nil
-    }
 
     private func inferTerminalApp(from environment: [String: String]) -> String? {
         // Multiplexers run inside a host terminal but expose their own pane
@@ -357,9 +343,6 @@ public extension GeminiHookPayload {
             return "Zellij"
         }
 
-        if isHerdrEnvironment(environment) {
-            return "herdr"
-        }
 
         if environment["ITERM_SESSION_ID"] != nil || environment["LC_TERMINAL"] == "iTerm2" {
             return "iTerm"

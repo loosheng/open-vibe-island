@@ -87,7 +87,7 @@ struct CodexHooksTests {
     }
 
     @Test
-    func codexInferTerminalAppRecognizesHerdrOverLeakedHostTerminal() {
+    func codexInferTerminalAppUsesGhosttyHostWhenHerdrIsPresent() {
         var locatorCalls = 0
         let payload = CodexHookPayload(
             cwd: "/Users/u/demo",
@@ -106,16 +106,15 @@ struct CodexHooksTests {
             currentTTYProvider: { nil },
             terminalLocatorProvider: { _ in
                 locatorCalls += 1
-                return (sessionID: "ghostty-wrong", tty: nil, title: "wrong")
+                return (sessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16", tty: nil, title: "omp")
             },
             warpPaneResolver: { _ in nil }
         )
 
-        #expect(payload.terminalApp == "herdr")
-        #expect(payload.terminalSessionID == "w4:t3")
-        #expect(payload.defaultJumpTarget.terminalApp == "herdr")
-        #expect(payload.defaultJumpTarget.terminalSessionID == "w4:t3")
-        #expect(locatorCalls == 0)
+        #expect(payload.terminalApp == "Ghostty")
+        #expect(payload.terminalSessionID == "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16")
+        #expect(payload.defaultJumpTarget.terminalApp == "Ghostty")
+        #expect(locatorCalls == 1)
     }
 
     @Test

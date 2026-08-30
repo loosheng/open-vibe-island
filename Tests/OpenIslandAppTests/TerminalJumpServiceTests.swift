@@ -513,7 +513,7 @@ struct TerminalJumpServiceTests {
     }
 
     @Test
-    func herdrJumpFocusesExistingTabWithoutOpeningHostDirectory() throws {
+    func herdrJumpSelectsGhosttyTabBySessionIDWithoutOpeningDirectory() throws {
         let openedArguments = OpenedArgumentsBox()
         let processInvocations = ProcessInvocationBox()
         let service = TerminalJumpService(
@@ -526,7 +526,7 @@ struct TerminalJumpServiceTests {
             openAction: { arguments in
                 openedArguments.values.append(arguments)
             },
-            appleScriptRunner: { _ in "" },
+            appleScriptRunner: { _ in "matched" },
             processRunner: { executable, arguments in
                 processInvocations.values.append((executable, arguments))
                 return true
@@ -539,21 +539,19 @@ struct TerminalJumpServiceTests {
                 workspaceName: "open-vibe-island",
                 paneTitle: "omp",
                 workingDirectory: "/Users/test/open-vibe-island",
-                terminalSessionID: "w4:t3"
+                terminalSessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16"
             )
         )
 
-        #expect(result == "Focused the matching herdr tab.")
-        #expect(processInvocations.values.count == 1)
-        #expect(processInvocations.values.first?.0.hasSuffix("herdr") == true)
-        #expect(processInvocations.values.first?.1 == ["tab", "focus", "w4:t3"])
-        #expect(openedArguments.values == [["-b", "com.mitchellh.ghostty"]])
+        #expect(result == "Focused the matching Ghostty tab.")
+        #expect(openedArguments.values.isEmpty)
+        #expect(processInvocations.values.isEmpty)
     }
 
     @Test
-    func herdrJumpDoesNotOpenNewTabWhenTabFocusMisses() throws {
+    func herdrJumpDoesNotOpenNewGhosttyTabWhenPreciseTargetMisses() throws {
         let openedArguments = OpenedArgumentsBox()
-        let processInvocations = ProcessInvocationBox()
+        let scripts = OpenedArgumentsBox()
         let service = TerminalJumpService(
             applicationResolver: { bundleIdentifier in
                 bundleIdentifier == "com.mitchellh.ghostty" ? URL(fileURLWithPath: "/Applications/Ghostty.app") : nil
@@ -564,10 +562,9 @@ struct TerminalJumpServiceTests {
             openAction: { arguments in
                 openedArguments.values.append(arguments)
             },
-            appleScriptRunner: { _ in "" },
-            processRunner: { executable, arguments in
-                processInvocations.values.append((executable, arguments))
-                return false
+            appleScriptRunner: { script in
+                scripts.values.append([script])
+                return ""
             }
         )
 
@@ -581,9 +578,9 @@ struct TerminalJumpServiceTests {
             )
         )
 
-        #expect(result == "Activated parent terminal. herdr tab targeting could not find the tab.")
-        #expect(processInvocations.values.first?.1 == ["tab", "focus", "w4:t3"])
+        #expect(result == "Activated parent terminal. Exact Ghostty tab targeting could not find the live terminal.")
         #expect(openedArguments.values == [["-b", "com.mitchellh.ghostty"]])
+        #expect(scripts.values.isEmpty)
     }
 }
 
