@@ -1190,6 +1190,7 @@ final class ProcessMonitoringCoordinator {
                 tmuxSocketPath: process.tmuxSocketPath ?? session.jumpTarget?.tmuxSocketPath,
                 warpPaneUUID: session.jumpTarget?.warpPaneUUID,
                 herdrTabID: session.jumpTarget?.herdrTabID,
+                zellijTarget: session.jumpTarget?.zellijTarget,
                 codexThreadID: session.jumpTarget?.codexThreadID
             )
 
@@ -1382,8 +1383,6 @@ final class ProcessMonitoringCoordinator {
             return "Kaku"
         case "wezterm":
             return "WezTerm"
-        case "zellij":
-            return "Zellij"
         // VS Code family
         case "vscode", "code", "visual studio code":
             return "VS Code"

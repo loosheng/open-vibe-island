@@ -931,6 +931,35 @@ struct ClaudeHooksTests {
         #expect(locatorCalls == 1)
     }
 
+    @Test
+    func claudeKeepsGhosttyHostAndCapturesZellijTarget() {
+        var locatorCalls = 0
+        let payload = ClaudeHookPayload(
+            cwd: "/tmp/demo",
+            hookEventName: .sessionStart,
+            sessionID: "s1"
+        ).withRuntimeContext(
+            environment: [
+                "ZELLIJ": "0",
+                "ZELLIJ_PANE_ID": "12",
+                "ZELLIJ_SESSION_NAME": "main",
+                "TERM_PROGRAM": "ghostty",
+                "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
+            ],
+            currentTTYProvider: { nil },
+            terminalLocatorProvider: { _ in
+                locatorCalls += 1
+                return (sessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16", tty: nil, title: "omp")
+            }
+        )
+
+        #expect(payload.terminalApp == "Ghostty")
+        #expect(payload.terminalSessionID == "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16")
+        #expect(payload.zellijTarget == "12:main")
+        #expect(payload.defaultJumpTarget.zellijTarget == "12:main")
+        #expect(locatorCalls == 1)
+    }
+
 }
 
 private enum ClaudeHooksTestError: Error {

@@ -83,6 +83,7 @@ const ENV_KEYS = [
   "TMUX", "TMUX_PANE", "KITTY_WINDOW_ID",
   "CMUX_WORKSPACE_ID", "CMUX_SURFACE_ID", "CMUX_SOCKET_PATH",
   "ZELLIJ", "ZELLIJ_PANE_ID", "ZELLIJ_SESSION_NAME",
+  "HERDR_ENV", "HERDR_TAB_ID", "GHOSTTY_RESOURCES_DIR",
 ];
 
 function collectEnv() {
@@ -100,17 +101,18 @@ function terminalFields() {
   } else if (env.CMUX_WORKSPACE_ID || env.CMUX_SOCKET_PATH) {
     result.terminal_app = "cmux";
     if (env.CMUX_SURFACE_ID) result.terminal_session_id = env.CMUX_SURFACE_ID;
-  } else if (env.ZELLIJ != null) {
-    result.terminal_app = "Zellij";
-    const paneID = env.ZELLIJ_PANE_ID || "";
-    const sessionName = env.ZELLIJ_SESSION_NAME || "";
-    if (paneID) result.terminal_session_id = `${paneID}:${sessionName}`;
   } else if (env.GHOSTTY_RESOURCES_DIR || (env.TERM_PROGRAM || "").toLowerCase().includes("ghostty")) {
     result.terminal_app = "Ghostty";
   } else if (env.TERM_PROGRAM === "Apple_Terminal") {
     result.terminal_app = "Terminal";
   } else if (env.TERM_PROGRAM) {
     result.terminal_app = env.TERM_PROGRAM;
+  }
+  if (env.HERDR_TAB_ID) result.herdr_tab_id = env.HERDR_TAB_ID;
+  if (env.ZELLIJ_PANE_ID) {
+    result.zellij_target = env.ZELLIJ_SESSION_NAME
+      ? `${env.ZELLIJ_PANE_ID}:${env.ZELLIJ_SESSION_NAME}`
+      : env.ZELLIJ_PANE_ID;
   }
   if (detectedTty) result.terminal_tty = detectedTty;
   return result;

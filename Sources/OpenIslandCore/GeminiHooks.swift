@@ -29,6 +29,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
+    /// `terminalApp` / `terminalSessionID`.
+    public var zellijTarget: String?
 
     private enum CodingKeys: String, CodingKey {
         case cwd
@@ -49,6 +52,7 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case herdrTabID = "herdr_tab_id"
+        case zellijTarget = "zellij_target"
     }
 
     public init(
@@ -69,7 +73,8 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         terminalSessionID: String? = nil,
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
-        herdrTabID: String? = nil
+        herdrTabID: String? = nil,
+        zellijTarget: String? = nil
     ) {
         self.cwd = cwd
         self.hookEventName = hookEventName
@@ -89,6 +94,7 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.herdrTabID = herdrTabID
+        self.zellijTarget = zellijTarget
     }
 }
 
@@ -139,7 +145,8 @@ public extension GeminiHookPayload {
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
-            herdrTabID: herdrTabID
+            herdrTabID: herdrTabID,
+            zellijTarget: zellijTarget
         )
     }
 
@@ -234,13 +241,21 @@ public extension GeminiHookPayload {
             }
         }
 
+        if payload.zellijTarget == nil {
+            let paneID = environment["ZELLIJ_PANE_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !paneID.isEmpty {
+                let sessionName = environment["ZELLIJ_SESSION_NAME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                payload.zellijTarget = sessionName.isEmpty ? paneID : "\(paneID):\(sessionName)"
+            }
+        }
+
 
         if payload.terminalTTY == nil {
             payload.terminalTTY = currentTTYProvider()
         }
 
         let useLocator: Bool
-        if isCmuxTerminalApp(payload.terminalApp) || isZellijTerminalApp(payload.terminalApp) {
+        if isCmuxTerminalApp(payload.terminalApp) {
             useLocator = false
         } else if let terminalApp = payload.terminalApp, isGhosttyTerminalApp(terminalApp) {
             switch payload.hookEventName {
@@ -272,7 +287,7 @@ public extension GeminiHookPayload {
     }
 
     private static let noLocatorTerminalApps: Set<String> = [
-        "cmux", "kaku", "wezterm", "zellij",
+        "cmux", "kaku", "wezterm",
         "vs code", "vs code insiders", "cursor", "windsurf", "trae",
         "intellij idea", "webstorm", "pycharm", "goland", "clion",
         "rubymine", "phpstorm", "rider", "rustrover"
@@ -340,23 +355,12 @@ public extension GeminiHookPayload {
         terminalApp?.lowercased() == "cmux"
     }
 
-    private func isZellijTerminalApp(_ terminalApp: String?) -> Bool {
-        terminalApp?.lowercased() == "zellij"
-    }
-
-
     private func inferTerminalApp(from environment: [String: String]) -> String? {
-        // Multiplexers run inside a host terminal but expose their own pane
-        // context. Detect them first so the captured jumpTarget points at
-        // the multiplexer tab instead of the outer terminal.
+        // cmux is a standalone macOS app. Nested multiplexers keep the host
+        // terminal identity so jump can select the host tab first.
         if environment["CMUX_WORKSPACE_ID"] != nil || environment["CMUX_SOCKET_PATH"] != nil {
             return "cmux"
         }
-
-        if environment["ZELLIJ"] != nil {
-            return "Zellij"
-        }
-
 
         if environment["ITERM_SESSION_ID"] != nil || environment["LC_TERMINAL"] == "iTerm2" {
             return "iTerm"

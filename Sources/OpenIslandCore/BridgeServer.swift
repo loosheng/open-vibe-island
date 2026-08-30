@@ -2194,6 +2194,16 @@ public final class BridgeServer: @unchecked Sendable {
            !existingHerdrTabID.isEmpty {
             merged.herdrTabID = existingHerdrTabID
         }
+        if merged.zellijTarget == nil,
+           let existingZellijTarget = existing?.zellijTarget,
+           !existingZellijTarget.isEmpty {
+            merged.zellijTarget = existingZellijTarget
+        }
+        if merged.tmuxTarget == nil,
+           let existingTmuxTarget = existing?.tmuxTarget,
+           !existingTmuxTarget.isEmpty {
+            merged.tmuxTarget = existingTmuxTarget
+        }
         return merged
     }
 

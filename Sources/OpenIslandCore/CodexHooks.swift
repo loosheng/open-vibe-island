@@ -134,6 +134,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
+    /// `terminalApp` / `terminalSessionID`.
+    public var zellijTarget: String?
     public var transcriptPath: String?
     public var source: String?
     public var turnID: String?
@@ -157,6 +160,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         case terminalTitle = "terminal_title"
         case warpPaneUUID = "warp_pane_uuid"
         case herdrTabID = "herdr_tab_id"
+        case zellijTarget = "zellij_target"
         case transcriptPath = "transcript_path"
         case source
         case turnID = "turn_id"
@@ -181,6 +185,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTitle: String? = nil,
         warpPaneUUID: String? = nil,
         herdrTabID: String? = nil,
+        zellijTarget: String? = nil,
         transcriptPath: String?,
         source: String? = nil,
         turnID: String? = nil,
@@ -203,6 +208,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         self.terminalTitle = terminalTitle
         self.warpPaneUUID = warpPaneUUID
         self.herdrTabID = herdrTabID
+        self.zellijTarget = zellijTarget
         self.transcriptPath = transcriptPath
         self.source = source
         self.turnID = turnID
@@ -228,6 +234,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTitle = try container.decodeIfPresent(String.self, forKey: .terminalTitle)
         warpPaneUUID = try container.decodeIfPresent(String.self, forKey: .warpPaneUUID)
         herdrTabID = try container.decodeIfPresent(String.self, forKey: .herdrTabID)
+        zellijTarget = try container.decodeIfPresent(String.self, forKey: .zellijTarget)
         transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
         source = try container.decodeIfPresent(String.self, forKey: .source)
         turnID = try container.decodeIfPresent(String.self, forKey: .turnID)
@@ -399,6 +406,7 @@ public extension CodexHookPayload {
             terminalTTY: terminalTTY,
             warpPaneUUID: warpPaneUUID,
             herdrTabID: herdrTabID,
+            zellijTarget: zellijTarget,
             // For Codex.app sessions, session ID is the thread ID — used
             // for `codex://threads/<id>` deep-link jumps.
             codexThreadID: terminalApp == "Codex.app" ? sessionID : nil
@@ -603,15 +611,11 @@ public extension CodexHookPayload {
             }
         }
 
-        // For Zellij, encode pane ID and session name so the jump service
-        // can focus the correct pane via the Zellij CLI.
-        if isZellijTerminalApp(payload.terminalApp) {
-            if payload.terminalSessionID == nil {
-                let paneID = environment["ZELLIJ_PANE_ID"] ?? ""
-                let sessionName = environment["ZELLIJ_SESSION_NAME"] ?? ""
-                if !paneID.isEmpty {
-                    payload.terminalSessionID = "\(paneID):\(sessionName)"
-                }
+        if payload.zellijTarget == nil {
+            let paneID = environment["ZELLIJ_PANE_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !paneID.isEmpty {
+                let sessionName = environment["ZELLIJ_SESSION_NAME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                payload.zellijTarget = sessionName.isEmpty ? paneID : "\(paneID):\(sessionName)"
             }
         }
 
@@ -621,8 +625,8 @@ public extension CodexHookPayload {
         }
 
         let useLocator: Bool
-        if isCmuxTerminalApp(payload.terminalApp) || isZellijTerminalApp(payload.terminalApp) {
-            // cmux/Zellij session IDs come from environment variables;
+        if isCmuxTerminalApp(payload.terminalApp) {
+            // cmux session IDs come from environment variables;
             // no AppleScript locator is available, so skip entirely.
             useLocator = false
         } else if let terminalApp = payload.terminalApp, isGhosttyTerminalApp(terminalApp) {
@@ -654,7 +658,7 @@ public extension CodexHookPayload {
     }
 
     private static let noLocatorTerminalApps: Set<String> = [
-        "cmux", "codex.app", "kaku", "wezterm", "zellij",
+        "cmux", "codex.app", "kaku", "wezterm",
         "vs code", "vs code insiders", "cursor", "windsurf", "trae",
         "intellij idea", "webstorm", "pycharm", "goland", "clion",
         "rubymine", "phpstorm", "rider", "rustrover",
@@ -677,20 +681,11 @@ public extension CodexHookPayload {
         terminalApp?.lowercased() == "cmux"
     }
 
-    private func isZellijTerminalApp(_ terminalApp: String?) -> Bool {
-        terminalApp?.lowercased() == "zellij"
-    }
-
-
     private func inferTerminalApp(from environment: [String: String]) -> String? {
-        // Multiplexers run inside a host terminal but expose their own pane
-        // context. Detect them first so the captured jumpTarget points at
-        // the multiplexer pane instead of the outer terminal.
+        // cmux is a standalone macOS app. Nested multiplexers keep the host
+        // terminal identity so jump can select the host tab first.
         if environment["CMUX_WORKSPACE_ID"] != nil || environment["CMUX_SOCKET_PATH"] != nil {
             return "cmux"
-        }
-        if environment["ZELLIJ"] != nil {
-            return "Zellij"
         }
 
         // Codex desktop app — the hook binary runs as a child of Codex.app,

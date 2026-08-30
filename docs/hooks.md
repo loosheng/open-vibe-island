@@ -332,7 +332,7 @@ The hook process infers the terminal type from environment variables at runtime:
 | `TERM_PROGRAM=Apple_Terminal` | `Terminal` |
 | `TERM_PROGRAM=WezTerm` | `WezTerm` |
 
-For iTerm, Terminal, and Ghostty the process additionally runs an AppleScript query to obtain the session ID, TTY, and window title — used to power the "jump back to terminal" feature. The `cmux` terminal uses `CMUX_SURFACE_ID` instead of AppleScript. herdr is hosted by Ghostty: jump-back first selects the host Ghostty tab by UUID, then runs `herdr tab focus` using `HERDR_TAB_ID`.
+For iTerm, Terminal, and Ghostty the process additionally runs an AppleScript query to obtain the session ID, TTY, and window title — used to power the "jump back to terminal" feature. Nested multiplexers (herdr, Zellij, tmux) keep that host identity and store their own tab/pane IDs separately. Jump-back selects the host tab first, then the multiplexer tab. The `cmux` terminal is a standalone app and uses `CMUX_SURFACE_ID` instead of AppleScript.
 
 ---
 

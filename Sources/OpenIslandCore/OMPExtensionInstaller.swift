@@ -312,6 +312,12 @@ public enum OMPExtensionModule {
         else if (env.WARP_IS_LOCAL_SHELL_SESSION) terminalApp = "Warp";
         else if (env.TERM_PROGRAM === "Apple_Terminal") terminalApp = "Terminal";
         else if (env.TERM_PROGRAM === "WezTerm") terminalApp = "WezTerm";
+        let zellijTarget = undefined;
+        if (env.ZELLIJ_PANE_ID) {
+          zellijTarget = env.ZELLIJ_SESSION_NAME
+            ? env.ZELLIJ_PANE_ID + ":" + env.ZELLIJ_SESSION_NAME
+            : env.ZELLIJ_PANE_ID;
+        }
         return {
           terminal_app: terminalApp,
           terminal_session_id:
@@ -321,6 +327,7 @@ public enum OMPExtensionModule {
           terminal_tty: env.TTY_PATH || undefined,
           terminal_title: env.terminal_title || undefined,
           herdr_tab_id: env.HERDR_TAB_ID || undefined,
+          zellij_target: zellijTarget,
         };
       }
 

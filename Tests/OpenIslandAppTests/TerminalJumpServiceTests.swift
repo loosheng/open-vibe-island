@@ -598,6 +598,50 @@ struct TerminalJumpServiceTests {
         #expect(processInvocations.values.count == 1)
         #expect(processInvocations.values[0].1 == ["tab", "focus", "w4:t3"])
     }
+
+    @Test
+    func herdrJumpSelectsITermSessionThenFocusesHerdrTab() throws {
+        let openedArguments = OpenedArgumentsBox()
+        let processInvocations = ProcessInvocationBox()
+        let scripts = OpenedArgumentsBox()
+        let service = TerminalJumpService(
+            applicationResolver: { bundleIdentifier in
+                bundleIdentifier == "com.googlecode.iterm2" ? URL(fileURLWithPath: "/Applications/iTerm.app") : nil
+            },
+            appRunningChecker: { bundleIdentifier in
+                bundleIdentifier == "com.googlecode.iterm2"
+            },
+            openAction: { arguments in
+                openedArguments.values.append(arguments)
+            },
+            appleScriptRunner: { script in
+                scripts.values.append([script])
+                return "matched"
+            },
+            processRunner: { executable, arguments in
+                processInvocations.values.append((executable, arguments))
+                return true
+            }
+        )
+
+        let result = try service.jump(
+            to: JumpTarget(
+                terminalApp: "iTerm",
+                workspaceName: "open-vibe-island",
+                paneTitle: "omp",
+                workingDirectory: "/Users/test/open-vibe-island",
+                terminalSessionID: "w0t0p0:1234",
+                herdrTabID: "w4:t3"
+            )
+        )
+
+        #expect(result == "Focused the matching iTerm tab and herdr tab.")
+        #expect(openedArguments.values.isEmpty)
+        #expect(scripts.values.count == 1)
+        #expect(scripts.values[0][0].contains("tell application \"iTerm\""))
+        #expect(processInvocations.values.count == 1)
+        #expect(processInvocations.values[0].1 == ["tab", "focus", "w4:t3"])
+    }
 }
 
 final class ReadSequenceBox: @unchecked Sendable {

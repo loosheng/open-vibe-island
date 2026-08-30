@@ -31,6 +31,8 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
     public var terminalSessionID: String?
     public var terminalTTY: String?
     public var terminalTitle: String?
+    public var herdrTabID: String?
+    public var zellijTarget: String?
 
     private enum CodingKeys: String, CodingKey {
         case hookEventName = "hook_event_name"
@@ -52,6 +54,8 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         case terminalSessionID = "terminal_session_id"
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
+        case herdrTabID = "herdr_tab_id"
+        case zellijTarget = "zellij_target"
     }
 
     public init(
@@ -73,7 +77,9 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         terminalApp: String? = nil,
         terminalSessionID: String? = nil,
         terminalTTY: String? = nil,
-        terminalTitle: String? = nil
+        terminalTitle: String? = nil,
+        herdrTabID: String? = nil,
+        zellijTarget: String? = nil
     ) {
         self.hookEventName = hookEventName
         self.sessionID = sessionID
@@ -94,6 +100,8 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         self.terminalSessionID = terminalSessionID
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
+        self.herdrTabID = herdrTabID
+        self.zellijTarget = zellijTarget
     }
 }
 
@@ -290,7 +298,9 @@ public extension OpenCodeHookPayload {
             paneTitle: terminalTitle ?? "OpenCode \(sessionID.prefix(8))",
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
-            terminalTTY: terminalTTY
+            terminalTTY: terminalTTY,
+            herdrTabID: herdrTabID,
+            zellijTarget: zellijTarget
         )
     }
 

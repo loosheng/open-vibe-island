@@ -254,50 +254,11 @@ struct TerminalJumpService {
     }
 
     func jump(to target: JumpTarget) throws -> String {
-        // tmux sessions: switch pane first, then use the terminal-specific
-        // jump to focus the correct window/tab (not just activate the app).
-        if let tmuxTarget = target.tmuxTarget, !tmuxTarget.isEmpty {
-            let paneSelected = jumpToTmuxPane(target)
-
-            let descriptor = resolveTerminalApp(preferredName: target.terminalApp)
-
-            // Use the full terminal-specific jump (AppleScript for Ghostty/iTerm,
-            // CLI for WezTerm, etc.) to focus the correct window/tab.
-            if let descriptor {
-                switch descriptor.bundleIdentifier {
-                case "com.mitchellh.ghostty":
-                    if try jumpToGhosttyTerminal(target) {
-                        return "Focused the matching tmux pane in Ghostty."
-                    }
-                case "com.googlecode.iterm2":
-                    if try jumpToITermSession(target) {
-                        return "Focused the matching tmux pane in iTerm."
-                    }
-                case "com.apple.Terminal":
-                    if try jumpToTerminalTab(target) {
-                        return "Focused the matching tmux pane in Terminal."
-                    }
-                default:
-                    break
-                }
-
-                // Fallback: at least activate the app
-                try openAction(["-b", descriptor.bundleIdentifier])
-                return paneSelected
-                    ? "Focused the matching tmux pane and activated \(descriptor.displayName)."
-                    : "Activated \(descriptor.displayName). tmux pane targeting failed."
-            }
-
-            if paneSelected {
-                return "Focused the matching tmux pane."
-            }
-        }
-
-        // herdr sessions: focus the host Ghostty/iTerm tab first, then the
-        // herdr tab inside it. `herdrTabID` is independent of the host UUID
-        // in `terminalSessionID`, matching tmux's `tmuxTarget` split.
-        if let herdrTabID = target.herdrTabID, !herdrTabID.isEmpty {
-            return try jumpToHerdrSession(target)
+        // Nested multiplexers (tmux / herdr / Zellij) live inside a host
+        // terminal. Always select the host tab first, then the mux tab/pane.
+        // Never `open -b <host> <cwd>` — that creates a new host tab.
+        if hasNestedMultiplexer(target) {
+            return try jumpToHostThenMultiplexer(target)
         }
 
         let normalizedPreferredName = normalizeTerminalAppName(target.terminalApp)
@@ -329,26 +290,6 @@ struct TerminalJumpService {
             resolvedBundleIdentifier = nil
         }
         let appIsRunning = resolvedBundleIdentifier.map(appRunningChecker) ?? false
-
-        // Zellij is a terminal multiplexer, not a macOS .app. Handle it
-        // before the descriptor-based dispatch since it won't have one.
-        if target.terminalApp.lowercased() == "zellij" {
-            if jumpToZellijPane(target) {
-                return "Focused the matching Zellij pane."
-            }
-            // Fallback: activate whichever parent terminal is running.
-            if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
-                try openAction(["-b", parentBundleID])
-                return "Activated parent terminal. Zellij pane targeting could not find the pane."
-            }
-            throw TerminalJumpError.unsupportedTerminal("Zellij (no parent terminal found)")
-        }
-
-        // Legacy herdr tagging (terminalApp == "herdr") from older hooks that
-        // stuffed HERDR_TAB_ID into terminalSessionID. Still host-then-mux.
-        if target.terminalApp.lowercased() == "herdr" {
-            return try jumpToHerdrSession(target)
-        }
 
         if let descriptor {
             switch resolvedBundleIdentifier ?? descriptor.bundleIdentifier {
@@ -700,10 +641,12 @@ struct TerminalJumpService {
 
     // MARK: - Zellij CLI-based jump
 
-    /// Parses the encoded `terminalSessionID` (format: `paneId:sessionName`)
-    /// and uses `zellij action` to switch to the tab containing that pane.
+    /// Parses `zellijTarget` (`paneId:sessionName`) and uses `zellij action`
+    /// to switch to the tab containing that pane. Does not activate a host
+    /// app — the generic host-then-mux jump owns host focus.
     private func jumpToZellijPane(_ target: JumpTarget) -> Bool {
-        guard let encoded = target.terminalSessionID, !encoded.isEmpty else {
+        let encoded = resolvedZellijTarget(from: target)
+        guard let encoded, !encoded.isEmpty else {
             return false
         }
 
@@ -719,7 +662,6 @@ struct TerminalJumpService {
             return false
         }
 
-        // Query all panes to find which tab contains our target pane.
         guard let tabPosition = zellijTabPosition(
             zellijPath: zellijPath,
             sessionName: sessionName,
@@ -728,7 +670,6 @@ struct TerminalJumpService {
             return false
         }
 
-        // Switch to the tab (1-indexed).
         let goToTab = Process()
         goToTab.executableURL = URL(fileURLWithPath: zellijPath)
         if let sessionName, !sessionName.isEmpty {
@@ -740,70 +681,117 @@ struct TerminalJumpService {
         goToTab.standardError = FileHandle.nullDevice
         guard (try? goToTab.run()) != nil else { return false }
         goToTab.waitUntilExit()
-
-        // Activate the parent terminal app window.
-        if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
-            try? openAction(["-b", parentBundleID])
-        }
-
         return goToTab.terminationStatus == 0
     }
 
-    // MARK: - herdr host-then-multiplexer jump
+    // MARK: - Generic host-then-multiplexer jump
 
-    /// Click chain: host Ghostty/iTerm `select tab`, then `herdr tab focus`.
-    /// Never `open -b <host> <cwd>` — that creates a new host tab.
-    private func jumpToHerdrSession(_ target: JumpTarget) throws -> String {
-        let hostFocused = try jumpToHerdrHostTab(target)
-        let muxFocused = jumpToHerdrTab(target)
-
-        if hostFocused && muxFocused {
-            return "Focused the matching Ghostty tab and herdr tab."
-        }
-        if hostFocused {
-            return "Focused the matching Ghostty tab. herdr tab targeting could not find the tab."
-        }
-        if muxFocused {
-            if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
-                try openAction(["-b", parentBundleID])
-                return "Focused the matching herdr tab and activated parent terminal."
-            }
-            return "Focused the matching herdr tab."
-        }
-
-        if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
-            try openAction(["-b", parentBundleID])
-            return "Activated parent terminal. Exact Ghostty tab targeting could not find the live terminal."
-        }
-        throw TerminalJumpError.unsupportedTerminal("herdr (no parent terminal found)")
+    private func hasNestedMultiplexer(_ target: JumpTarget) -> Bool {
+        resolvedTmuxTarget(from: target) != nil
+            || resolvedHerdrTabID(from: target) != nil
+            || resolvedZellijTarget(from: target) != nil
+            || target.terminalApp.lowercased() == "herdr"
+            || target.terminalApp.lowercased() == "zellij"
     }
 
-    /// herdr is hosted by a macOS terminal emulator. Prefer Ghostty tab
-    /// targeting by host UUID so we `select tab` instead of `open -b … cwd`.
-    /// herdr's own `wN:tN` IDs are not Ghostty terminal IDs — drop them
-    /// before AppleScript matching.
-    private func jumpToHerdrHostTab(_ target: JumpTarget) throws -> Bool {
+    private func jumpToHostThenMultiplexer(_ target: JumpTarget) throws -> String {
+        let hostFocused = try jumpToHostTerminalTab(target)
+        let muxName = multiplexerDisplayName(for: target)
+        let muxFocused = jumpToNestedMultiplexer(target)
+
+        if hostFocused && muxFocused {
+            return "Focused the matching \(hostDisplayName(for: target)) tab and \(muxName)."
+        }
+        if hostFocused {
+            return "Focused the matching \(hostDisplayName(for: target)) tab. \(muxName) targeting could not find the tab."
+        }
+        if muxFocused {
+            if let parentBundleID = preferredHostBundleID(for: target) {
+                try openAction(["-b", parentBundleID])
+                return "Focused the matching \(muxName) and activated parent terminal."
+            }
+            return "Focused the matching \(muxName)."
+        }
+
+        if let parentBundleID = preferredHostBundleID(for: target) {
+            try openAction(["-b", parentBundleID])
+            return "Activated parent terminal. Exact host tab targeting could not find the live terminal."
+        }
+        throw TerminalJumpError.unsupportedTerminal("\(muxName) (no parent terminal found)")
+    }
+
+    /// Select the host terminal tab/pane by `terminalApp`. Does not open a cwd.
+    private func jumpToHostTerminalTab(_ target: JumpTarget) throws -> Bool {
         var hostTarget = target
-        if let sessionID = hostTarget.terminalSessionID, isHerdrLayoutID(sessionID) {
+        if let sessionID = hostTarget.terminalSessionID,
+           isHerdrLayoutID(sessionID) || looksLikeZellijPaneEncoding(sessionID) {
             hostTarget.terminalSessionID = nil
         }
-        // Multiple Ghostty tabs commonly share one herdr workspace cwd.
-        // Without a real host terminal ID, cwd/title matching would select
-        // an arbitrary tab. Only attempt AppleScript targeting when we
-        // have a Ghostty/iTerm UUID.
-        guard let sessionID = hostTarget.terminalSessionID, !sessionID.isEmpty else {
+
+        let normalized = normalizeTerminalAppName(target.terminalApp)
+        switch normalized {
+        case "ghostty":
+            guard let sessionID = hostTarget.terminalSessionID, !sessionID.isEmpty else {
+                return false
+            }
+            return try jumpToGhosttyTerminal(hostTarget)
+        case "iterm", "iterm2", "iterm.app":
+            return try jumpToITermSession(hostTarget)
+        case "terminal", "apple_terminal":
+            return try jumpToTerminalTab(hostTarget)
+        case "kaku", "wezterm":
+            let bundleID = normalized == "kaku" ? "fun.tw93.kaku" : "com.github.wez.wezterm"
+            guard let cliPath = weztermFamilyCLIPath(for: bundleID) else {
+                return false
+            }
+            return jumpToWeztermFamilyTerminal(hostTarget, cliPath: cliPath, bundleIdentifier: bundleID)
+        case "warp", "warpterminal":
+            return (try? jumpToWarpPane(hostTarget)) != nil
+        case "cmux":
+            return jumpToCmuxTerminal(hostTarget)
+        default:
+            // Legacy `terminalApp == herdr/zellij` without a host UUID: do not
+            // guess among Ghostty tabs that share a cwd.
             return false
         }
-        if try jumpToGhosttyTerminal(hostTarget) {
-            return true
+    }
+
+    private func jumpToNestedMultiplexer(_ target: JumpTarget) -> Bool {
+        if resolvedTmuxTarget(from: target) != nil {
+            return jumpToTmuxPane(target)
         }
-        if try jumpToITermSession(hostTarget) {
-            return true
+        if resolvedHerdrTabID(from: target) != nil {
+            return jumpToHerdrTab(target)
         }
-        if try jumpToTerminalTab(hostTarget) {
-            return true
+        if resolvedZellijTarget(from: target) != nil {
+            return jumpToZellijPane(target)
         }
         return false
+    }
+
+    private func multiplexerDisplayName(for target: JumpTarget) -> String {
+        if resolvedTmuxTarget(from: target) != nil { return "tmux pane" }
+        if resolvedHerdrTabID(from: target) != nil { return "herdr tab" }
+        if resolvedZellijTarget(from: target) != nil { return "Zellij pane" }
+        return "multiplexer"
+    }
+
+    private func hostDisplayName(for target: JumpTarget) -> String {
+        resolveTerminalApp(preferredName: target.terminalApp)?.displayName ?? target.terminalApp
+    }
+
+    private func preferredHostBundleID(for target: JumpTarget) -> String? {
+        if let descriptor = resolveTerminalApp(preferredName: target.terminalApp) {
+            let preferred = preferredBundleIdentifierForAlias(
+                for: descriptor,
+                normalizedPreferredName: normalizeTerminalAppName(target.terminalApp)
+            )
+            let resolved = resolveBundleIdentifier(for: descriptor, preferredBundleIdentifier: preferred)
+            if appRunningChecker(resolved) {
+                return resolved
+            }
+        }
+        return Self.zellijParentTerminals.first(where: { appRunningChecker($0) })
     }
 
     /// Focuses an existing herdr tab via `herdr tab focus <tab_id>`.
@@ -826,6 +814,29 @@ struct TerminalJumpService {
             return sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return nil
+    }
+
+    private func resolvedTmuxTarget(from target: JumpTarget) -> String? {
+        let value = target.tmuxTarget?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
+    }
+
+    private func resolvedZellijTarget(from target: JumpTarget) -> String? {
+        if let encoded = target.zellijTarget?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !encoded.isEmpty {
+            return encoded
+        }
+        if let sessionID = target.terminalSessionID, looksLikeZellijPaneEncoding(sessionID) {
+            return sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    private func looksLikeZellijPaneEncoding(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isHerdrLayoutID(trimmed) else { return false }
+        let parts = trimmed.split(separator: ":", maxSplits: 1)
+        return Int(parts[0]) != nil
     }
 
     private func isHerdrLayoutID(_ value: String) -> Bool {

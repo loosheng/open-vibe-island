@@ -373,6 +373,9 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
+    /// `terminalApp` / `terminalSessionID`.
+    public var zellijTarget: String?
     /// Set to `true` by the Python hook client to indicate a remote (SSH) session.
     public var remote: Bool?
 
@@ -415,6 +418,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         case terminalTitle = "terminal_title"
         case warpPaneUUID = "warp_pane_uuid"
         case herdrTabID = "herdr_tab_id"
+        case zellijTarget = "zellij_target"
         case remote
     }
 
@@ -450,6 +454,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         terminalTitle: String? = nil,
         warpPaneUUID: String? = nil,
         herdrTabID: String? = nil,
+        zellijTarget: String? = nil,
         remote: Bool? = nil
     ) {
         self.cwd = cwd
@@ -483,6 +488,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         self.terminalTitle = terminalTitle
         self.warpPaneUUID = warpPaneUUID
         self.herdrTabID = herdrTabID
+        self.zellijTarget = zellijTarget
         self.remote = remote
     }
 }
@@ -706,7 +712,8 @@ public extension ClaudeHookPayload {
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
             warpPaneUUID: warpPaneUUID,
-            herdrTabID: herdrTabID
+            herdrTabID: herdrTabID,
+            zellijTarget: zellijTarget
         )
     }
 
@@ -1009,15 +1016,11 @@ public extension ClaudeHookPayload {
             }
         }
 
-        // For Zellij, encode pane ID and session name so the jump service
-        // can focus the correct pane via the Zellij CLI.
-        if isZellijTerminalApp(payload.terminalApp) {
-            if payload.terminalSessionID == nil {
-                let paneID = environment["ZELLIJ_PANE_ID"] ?? ""
-                let sessionName = environment["ZELLIJ_SESSION_NAME"] ?? ""
-                if !paneID.isEmpty {
-                    payload.terminalSessionID = "\(paneID):\(sessionName)"
-                }
+        if payload.zellijTarget == nil {
+            let paneID = environment["ZELLIJ_PANE_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !paneID.isEmpty {
+                let sessionName = environment["ZELLIJ_SESSION_NAME"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                payload.zellijTarget = sessionName.isEmpty ? paneID : "\(paneID):\(sessionName)"
             }
         }
 
@@ -1027,8 +1030,8 @@ public extension ClaudeHookPayload {
         }
 
         let useLocator: Bool
-        if isCmuxTerminalApp(payload.terminalApp) || isZellijTerminalApp(payload.terminalApp) {
-            // cmux/Zellij session IDs come from environment variables;
+        if isCmuxTerminalApp(payload.terminalApp) {
+            // cmux session IDs come from environment variables;
             // no AppleScript locator is available, so skip entirely.
             useLocator = false
         } else if let terminalApp = payload.terminalApp, isGhosttyTerminalApp(terminalApp) {
@@ -1066,7 +1069,7 @@ public extension ClaudeHookPayload {
     }
 
     private static let noLocatorTerminalApps: Set<String> = [
-        "cmux", "kaku", "wezterm", "zellij",
+        "cmux", "kaku", "wezterm",
         "vs code", "vs code insiders", "cursor", "windsurf", "trae",
         "intellij idea", "webstorm", "pycharm", "goland", "clion",
         "rubymine", "phpstorm", "rider", "rustrover",
@@ -1087,10 +1090,6 @@ public extension ClaudeHookPayload {
 
     private func isCmuxTerminalApp(_ terminalApp: String?) -> Bool {
         terminalApp?.lowercased() == "cmux"
-    }
-
-    private func isZellijTerminalApp(_ terminalApp: String?) -> Bool {
-        terminalApp?.lowercased() == "zellij"
     }
 
 
@@ -1175,14 +1174,11 @@ public extension ClaudeHookPayload {
     /// `TERM_PROGRAM` because those signals are authoritative and don't leak
     /// across apps via macOS GUI environment inheritance.
     private func inferTerminalApp(from environment: [String: String]) -> String? {
-        // Multiplexers run inside a host terminal but expose their own pane
-        // context. Detect them first so the captured jumpTarget points at
-        // the multiplexer pane instead of the outer terminal.
+        // cmux is a standalone macOS app. Detect it before TERM_PROGRAM so
+        // we don't mis-tag as the launching shell. Nested multiplexers
+        // (Zellij/herdr/tmux) keep the host terminal identity.
         if environment["CMUX_WORKSPACE_ID"] != nil || environment["CMUX_SOCKET_PATH"] != nil {
             return "cmux"
-        }
-        if environment["ZELLIJ"] != nil {
-            return "Zellij"
         }
 
         // Claude desktop app — Claude Code launched by Claude.app (its "local

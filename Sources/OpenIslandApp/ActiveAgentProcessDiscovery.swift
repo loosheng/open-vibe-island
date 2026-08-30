@@ -517,9 +517,6 @@ struct ActiveAgentProcessDiscovery {
             return "Warp"
         }
 
-        if lowered.hasSuffix("/zellij") {
-            return "Zellij"
-        }
 
         // VS Code family — check forks BEFORE plain VS Code so fork apps that
         // retain the upstream "Code Helper" naming inside their Electron

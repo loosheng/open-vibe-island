@@ -43,6 +43,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
+    /// `terminalApp` / `terminalSessionID`.
+    public var zellijTarget: String?
     /// Set by the managed extension when its runtime detects the session is
     /// an OMP subagent (session file nested in a parent artifacts directory).
     /// The bridge additionally re-checks the session-file path; both layers
@@ -65,6 +68,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case herdrTabID = "herdr_tab_id"
+        case zellijTarget = "zellij_target"
         case fromSubagent = "from_subagent"
     }
 
@@ -84,6 +88,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         herdrTabID: String? = nil,
+        zellijTarget: String? = nil,
         fromSubagent: Bool? = nil
     ) {
         self.kind = kind
@@ -101,6 +106,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.herdrTabID = herdrTabID
+        self.zellijTarget = zellijTarget
         self.fromSubagent = fromSubagent
     }
 
@@ -186,7 +192,8 @@ public extension OMPEventPayload {
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
-            herdrTabID: herdrTabID
+            herdrTabID: herdrTabID,
+            zellijTarget: zellijTarget
         )
     }
 
