@@ -86,6 +86,8 @@ struct OMPHooksTests {
         let source = OMPExtensionInstaller.moduleSource
         #expect(source.contains("ghosttyFocusedSessionID"))
         #expect(source.contains("cachedGhosttySessionID"))
+        #expect(source.contains("herdr_tab_id"))
+        #expect(source.contains("env.HERDR_TAB_ID"))
         #expect(!source.contains("terminalApp = \"herdr\""))
     }
 

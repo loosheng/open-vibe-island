@@ -513,9 +513,10 @@ struct TerminalJumpServiceTests {
     }
 
     @Test
-    func herdrJumpSelectsGhosttyTabBySessionIDWithoutOpeningDirectory() throws {
+    func herdrJumpSelectsGhosttyTabThenFocusesHerdrTab() throws {
         let openedArguments = OpenedArgumentsBox()
         let processInvocations = ProcessInvocationBox()
+        let scriptsBox = OpenedArgumentsBox()
         let service = TerminalJumpService(
             applicationResolver: { bundleIdentifier in
                 bundleIdentifier == "com.mitchellh.ghostty" ? URL(fileURLWithPath: "/Applications/Ghostty.app") : nil
@@ -526,7 +527,10 @@ struct TerminalJumpServiceTests {
             openAction: { arguments in
                 openedArguments.values.append(arguments)
             },
-            appleScriptRunner: { _ in "matched" },
+            appleScriptRunner: { script in
+                scriptsBox.values.append([script])
+                return "matched"
+            },
             processRunner: { executable, arguments in
                 processInvocations.values.append((executable, arguments))
                 return true
@@ -535,22 +539,28 @@ struct TerminalJumpServiceTests {
 
         let result = try service.jump(
             to: JumpTarget(
-                terminalApp: "herdr",
+                terminalApp: "Ghostty",
                 workspaceName: "open-vibe-island",
                 paneTitle: "omp",
                 workingDirectory: "/Users/test/open-vibe-island",
-                terminalSessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16"
+                terminalSessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16",
+                herdrTabID: "w4:t3"
             )
         )
 
-        #expect(result == "Focused the matching Ghostty tab.")
+        #expect(result == "Focused the matching Ghostty tab and herdr tab.")
         #expect(openedArguments.values.isEmpty)
-        #expect(processInvocations.values.isEmpty)
+        #expect(scriptsBox.values.count == 1)
+        #expect(scriptsBox.values[0][0].contains("BDCC9A8A-03A2-4ADA-891E-B05D42F20E16"))
+        #expect(!scriptsBox.values[0][0].contains("w4:t3"))
+        #expect(processInvocations.values.count == 1)
+        #expect(processInvocations.values[0].1 == ["tab", "focus", "w4:t3"])
     }
 
     @Test
-    func herdrJumpDoesNotOpenNewGhosttyTabWhenPreciseTargetMisses() throws {
+    func herdrJumpFocusesMultiplexerEvenWhenHostUUIDIsMissing() throws {
         let openedArguments = OpenedArgumentsBox()
+        let processInvocations = ProcessInvocationBox()
         let scripts = OpenedArgumentsBox()
         let service = TerminalJumpService(
             applicationResolver: { bundleIdentifier in
@@ -565,22 +575,28 @@ struct TerminalJumpServiceTests {
             appleScriptRunner: { script in
                 scripts.values.append([script])
                 return ""
+            },
+            processRunner: { executable, arguments in
+                processInvocations.values.append((executable, arguments))
+                return true
             }
         )
 
         let result = try service.jump(
             to: JumpTarget(
-                terminalApp: "herdr",
+                terminalApp: "Ghostty",
                 workspaceName: "open-vibe-island",
                 paneTitle: "omp",
                 workingDirectory: "/Users/test/open-vibe-island",
-                terminalSessionID: "w4:t3"
+                herdrTabID: "w4:t3"
             )
         )
 
-        #expect(result == "Activated parent terminal. Exact Ghostty tab targeting could not find the live terminal.")
+        #expect(result == "Focused the matching herdr tab and activated parent terminal.")
         #expect(openedArguments.values == [["-b", "com.mitchellh.ghostty"]])
         #expect(scripts.values.isEmpty)
+        #expect(processInvocations.values.count == 1)
+        #expect(processInvocations.values[0].1 == ["tab", "focus", "w4:t3"])
     }
 }
 

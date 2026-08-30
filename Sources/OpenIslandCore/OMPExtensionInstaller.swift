@@ -320,6 +320,7 @@ public enum OMPExtensionModule {
             (terminalApp === "Ghostty" ? ghosttyFocusedSessionID() : undefined),
           terminal_tty: env.TTY_PATH || undefined,
           terminal_title: env.terminal_title || undefined,
+          herdr_tab_id: env.HERDR_TAB_ID || undefined,
         };
       }
 

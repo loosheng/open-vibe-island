@@ -44,7 +44,7 @@ CLI coding agents are powerful, but they pull attention away from the editor and
 | **WezTerm** | Full Support | Jump-back via CLI pane targeting |
 | **iTerm2** | Full Support | Jump-back with session ID / TTY matching |
 | **tmux** (multiplexer) | Full Support | Jump-back with session/window/pane targeting |
-| **herdr** (in Ghostty) | Full Support | Jump-back via host Ghostty tab ID matching |
+| **herdr** (in Ghostty) | Full Support | Jump-back: Ghostty `select tab`, then `herdr tab focus` |
 | **Warp** | Planned | Fallback detection only |
 
 ## Features

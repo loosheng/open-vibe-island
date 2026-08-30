@@ -2189,6 +2189,11 @@ public final class BridgeServer: @unchecked Sendable {
            !existingUUID.isEmpty {
             merged.warpPaneUUID = existingUUID
         }
+        if merged.herdrTabID == nil,
+           let existingHerdrTabID = existing?.herdrTabID,
+           !existingHerdrTabID.isEmpty {
+            merged.herdrTabID = existingHerdrTabID
+        }
         return merged
     }
 

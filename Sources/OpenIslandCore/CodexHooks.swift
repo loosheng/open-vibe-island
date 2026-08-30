@@ -131,6 +131,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
     /// at hook runtime. Not sent over the wire by the hook script — populated
     /// in `withRuntimeContext` and serialized through the bridge.
     public var warpPaneUUID: String?
+    /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
+    /// stays in `terminalApp` / `terminalSessionID`.
+    public var herdrTabID: String?
     public var transcriptPath: String?
     public var source: String?
     public var turnID: String?
@@ -153,6 +156,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case warpPaneUUID = "warp_pane_uuid"
+        case herdrTabID = "herdr_tab_id"
         case transcriptPath = "transcript_path"
         case source
         case turnID = "turn_id"
@@ -176,6 +180,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         warpPaneUUID: String? = nil,
+        herdrTabID: String? = nil,
         transcriptPath: String?,
         source: String? = nil,
         turnID: String? = nil,
@@ -197,6 +202,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.warpPaneUUID = warpPaneUUID
+        self.herdrTabID = herdrTabID
         self.transcriptPath = transcriptPath
         self.source = source
         self.turnID = turnID
@@ -221,6 +227,7 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTTY = try container.decodeIfPresent(String.self, forKey: .terminalTTY)
         terminalTitle = try container.decodeIfPresent(String.self, forKey: .terminalTitle)
         warpPaneUUID = try container.decodeIfPresent(String.self, forKey: .warpPaneUUID)
+        herdrTabID = try container.decodeIfPresent(String.self, forKey: .herdrTabID)
         transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
         source = try container.decodeIfPresent(String.self, forKey: .source)
         turnID = try container.decodeIfPresent(String.self, forKey: .turnID)
@@ -391,6 +398,7 @@ public extension CodexHookPayload {
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
             warpPaneUUID: warpPaneUUID,
+            herdrTabID: herdrTabID,
             // For Codex.app sessions, session ID is the thread ID — used
             // for `codex://threads/<id>` deep-link jumps.
             codexThreadID: terminalApp == "Codex.app" ? sessionID : nil
@@ -579,6 +587,13 @@ public extension CodexHookPayload {
 
         if payload.terminalApp == "Warp", payload.warpPaneUUID == nil {
             payload.warpPaneUUID = warpPaneResolver(payload.cwd)
+        }
+
+        if payload.herdrTabID == nil {
+            let tabID = environment["HERDR_TAB_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !tabID.isEmpty {
+                payload.herdrTabID = tabID
+            }
         }
 
         // For cmux, use CMUX_SURFACE_ID as the terminal session identifier.

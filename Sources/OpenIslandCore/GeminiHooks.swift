@@ -26,6 +26,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
     public var terminalSessionID: String?
     public var terminalTTY: String?
     public var terminalTitle: String?
+    /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
+    /// stays in `terminalApp` / `terminalSessionID`.
+    public var herdrTabID: String?
 
     private enum CodingKeys: String, CodingKey {
         case cwd
@@ -45,6 +48,7 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         case terminalSessionID = "terminal_session_id"
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
+        case herdrTabID = "herdr_tab_id"
     }
 
     public init(
@@ -64,7 +68,8 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         terminalApp: String? = nil,
         terminalSessionID: String? = nil,
         terminalTTY: String? = nil,
-        terminalTitle: String? = nil
+        terminalTitle: String? = nil,
+        herdrTabID: String? = nil
     ) {
         self.cwd = cwd
         self.hookEventName = hookEventName
@@ -83,6 +88,7 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         self.terminalSessionID = terminalSessionID
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
+        self.herdrTabID = herdrTabID
     }
 }
 
@@ -132,7 +138,8 @@ public extension GeminiHookPayload {
             paneTitle: terminalTitle ?? "Gemini \(sessionID.prefix(8))",
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
-            terminalTTY: terminalTTY
+            terminalTTY: terminalTTY,
+            herdrTabID: herdrTabID
         )
     }
 
@@ -218,6 +225,13 @@ public extension GeminiHookPayload {
 
         if payload.terminalApp == nil {
             payload.terminalApp = inferTerminalApp(from: environment)
+        }
+
+        if payload.herdrTabID == nil {
+            let tabID = environment["HERDR_TAB_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !tabID.isEmpty {
+                payload.herdrTabID = tabID
+            }
         }
 
 

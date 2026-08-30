@@ -370,6 +370,9 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
     /// at hook runtime. Not sent over the wire by the hook script — populated
     /// in `withRuntimeContext` and serialized through the bridge.
     public var warpPaneUUID: String?
+    /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
+    /// stays in `terminalApp` / `terminalSessionID`.
+    public var herdrTabID: String?
     /// Set to `true` by the Python hook client to indicate a remote (SSH) session.
     public var remote: Bool?
 
@@ -411,6 +414,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case warpPaneUUID = "warp_pane_uuid"
+        case herdrTabID = "herdr_tab_id"
         case remote
     }
 
@@ -445,6 +449,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         warpPaneUUID: String? = nil,
+        herdrTabID: String? = nil,
         remote: Bool? = nil
     ) {
         self.cwd = cwd
@@ -477,6 +482,7 @@ public struct ClaudeHookPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.warpPaneUUID = warpPaneUUID
+        self.herdrTabID = herdrTabID
         self.remote = remote
     }
 }
@@ -699,7 +705,8 @@ public extension ClaudeHookPayload {
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
-            warpPaneUUID: warpPaneUUID
+            warpPaneUUID: warpPaneUUID,
+            herdrTabID: herdrTabID
         )
     }
 
@@ -986,6 +993,13 @@ public extension ClaudeHookPayload {
         // Resolve Warp pane UUID from the live SQLite state.
         if payload.terminalApp == "Warp", payload.warpPaneUUID == nil {
             payload.warpPaneUUID = warpPaneResolver(payload.cwd)
+        }
+
+        if payload.herdrTabID == nil {
+            let tabID = environment["HERDR_TAB_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !tabID.isEmpty {
+                payload.herdrTabID = tabID
+            }
         }
 
         // For cmux, use CMUX_SURFACE_ID as the terminal session identifier.

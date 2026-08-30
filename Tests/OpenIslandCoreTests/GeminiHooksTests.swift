@@ -250,7 +250,9 @@ struct GeminiHooksTests {
 
         #expect(payload.terminalApp == "Ghostty")
         #expect(payload.terminalSessionID == "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16")
+        #expect(payload.herdrTabID == "w4:t3")
         #expect(payload.defaultJumpTarget.terminalApp == "Ghostty")
+        #expect(payload.defaultJumpTarget.herdrTabID == "w4:t3")
         #expect(locatorCalls == 1)
     }
 

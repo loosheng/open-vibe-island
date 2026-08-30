@@ -1189,6 +1189,7 @@ final class ProcessMonitoringCoordinator {
                 tmuxTarget: process.tmuxTarget ?? session.jumpTarget?.tmuxTarget,
                 tmuxSocketPath: process.tmuxSocketPath ?? session.jumpTarget?.tmuxSocketPath,
                 warpPaneUUID: session.jumpTarget?.warpPaneUUID,
+                herdrTabID: session.jumpTarget?.herdrTabID,
                 codexThreadID: session.jumpTarget?.codexThreadID
             )
 

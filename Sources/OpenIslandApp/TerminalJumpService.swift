@@ -293,6 +293,13 @@ struct TerminalJumpService {
             }
         }
 
+        // herdr sessions: focus the host Ghostty/iTerm tab first, then the
+        // herdr tab inside it. `herdrTabID` is independent of the host UUID
+        // in `terminalSessionID`, matching tmux's `tmuxTarget` split.
+        if let herdrTabID = target.herdrTabID, !herdrTabID.isEmpty {
+            return try jumpToHerdrSession(target)
+        }
+
         let normalizedPreferredName = normalizeTerminalAppName(target.terminalApp)
         let descriptor = resolveTerminalApp(preferredName: target.terminalApp)
         let hasWorkingDirectory = target.workingDirectory.map { FileManager.default.fileExists(atPath: $0) } ?? false
@@ -337,18 +344,10 @@ struct TerminalJumpService {
             throw TerminalJumpError.unsupportedTerminal("Zellij (no parent terminal found)")
         }
 
-        // herdr lives inside a host terminal (Ghostty, iTerm, …). Jump through
-        // that host's tab targeting so we select the existing Ghostty tab
-        // instead of only activating the app or opening a new one.
+        // Legacy herdr tagging (terminalApp == "herdr") from older hooks that
+        // stuffed HERDR_TAB_ID into terminalSessionID. Still host-then-mux.
         if target.terminalApp.lowercased() == "herdr" {
-            if try jumpToHerdrHostTab(target) {
-                return "Focused the matching Ghostty tab."
-            }
-            if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
-                try openAction(["-b", parentBundleID])
-                return "Activated parent terminal. Exact Ghostty tab targeting could not find the live terminal."
-            }
-            throw TerminalJumpError.unsupportedTerminal("herdr (no parent terminal found)")
+            return try jumpToHerdrSession(target)
         }
 
         if let descriptor {
@@ -750,13 +749,39 @@ struct TerminalJumpService {
         return goToTab.terminationStatus == 0
     }
 
-    // MARK: - herdr host-tab jump
+    // MARK: - herdr host-then-multiplexer jump
+
+    /// Click chain: host Ghostty/iTerm `select tab`, then `herdr tab focus`.
+    /// Never `open -b <host> <cwd>` — that creates a new host tab.
+    private func jumpToHerdrSession(_ target: JumpTarget) throws -> String {
+        let hostFocused = try jumpToHerdrHostTab(target)
+        let muxFocused = jumpToHerdrTab(target)
+
+        if hostFocused && muxFocused {
+            return "Focused the matching Ghostty tab and herdr tab."
+        }
+        if hostFocused {
+            return "Focused the matching Ghostty tab. herdr tab targeting could not find the tab."
+        }
+        if muxFocused {
+            if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
+                try openAction(["-b", parentBundleID])
+                return "Focused the matching herdr tab and activated parent terminal."
+            }
+            return "Focused the matching herdr tab."
+        }
+
+        if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
+            try openAction(["-b", parentBundleID])
+            return "Activated parent terminal. Exact Ghostty tab targeting could not find the live terminal."
+        }
+        throw TerminalJumpError.unsupportedTerminal("herdr (no parent terminal found)")
+    }
 
     /// herdr is hosted by a macOS terminal emulator. Prefer Ghostty tab
-    /// targeting (session ID / cwd / title) so we `select tab` instead of
-    /// `open -b … cwd`, which creates a new Ghostty tab.
+    /// targeting by host UUID so we `select tab` instead of `open -b … cwd`.
     /// herdr's own `wN:tN` IDs are not Ghostty terminal IDs — drop them
-    /// before AppleScript matching so cwd/title can still find the tab.
+    /// before AppleScript matching.
     private func jumpToHerdrHostTab(_ target: JumpTarget) throws -> Bool {
         var hostTarget = target
         if let sessionID = hostTarget.terminalSessionID, isHerdrLayoutID(sessionID) {
@@ -781,9 +806,60 @@ struct TerminalJumpService {
         return false
     }
 
+    /// Focuses an existing herdr tab via `herdr tab focus <tab_id>`.
+    private func jumpToHerdrTab(_ target: JumpTarget) -> Bool {
+        let tabID = resolvedHerdrTabID(from: target)
+        guard let tabID else {
+            return false
+        }
+
+        let herdrExecutable = resolveHerdrPath() ?? "herdr"
+        return processRunner(herdrExecutable, ["tab", "focus", tabID])
+    }
+
+    private func resolvedHerdrTabID(from target: JumpTarget) -> String? {
+        if let tabID = target.herdrTabID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !tabID.isEmpty {
+            return tabID
+        }
+        if let sessionID = target.terminalSessionID, isHerdrLayoutID(sessionID) {
+            return sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
     private func isHerdrLayoutID(_ value: String) -> Bool {
         let lowered = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return lowered.range(of: #"^w\d+:[tp]\d+$"#, options: .regularExpression) != nil
+    }
+
+    private func resolveHerdrPath() -> String? {
+        let home = NSHomeDirectory()
+        let candidates = [
+            ProcessInfo.processInfo.environment["HERDR_BIN_PATH"],
+            home + "/.local/share/mise/shims/herdr",
+            home + "/.local/share/mise/installs/herdr/latest/herdr",
+            home + "/.local/bin/herdr",
+            "/opt/homebrew/bin/herdr",
+            "/usr/local/bin/herdr",
+        ].compactMap { $0 }
+
+        if let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            return found
+        }
+
+        let whichTask = Process()
+        whichTask.executableURL = URL(fileURLWithPath: "/usr/bin/which")
+        whichTask.arguments = ["herdr"]
+        let pipe = Pipe()
+        whichTask.standardOutput = pipe
+        whichTask.standardError = FileHandle.nullDevice
+        guard (try? whichTask.run()) != nil else { return nil }
+        whichTask.waitUntilExit()
+        guard whichTask.terminationStatus == 0 else { return nil }
+        let path = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return path.isEmpty ? nil : path
     }
 
     private func resolveZellijPath() -> String? {

@@ -40,6 +40,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
     public var terminalSessionID: String?
     public var terminalTTY: String?
     public var terminalTitle: String?
+    /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
+    /// stays in `terminalApp` / `terminalSessionID`.
+    public var herdrTabID: String?
     /// Set by the managed extension when its runtime detects the session is
     /// an OMP subagent (session file nested in a parent artifacts directory).
     /// The bridge additionally re-checks the session-file path; both layers
@@ -61,6 +64,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         case terminalSessionID = "terminal_session_id"
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
+        case herdrTabID = "herdr_tab_id"
         case fromSubagent = "from_subagent"
     }
 
@@ -79,6 +83,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         terminalSessionID: String? = nil,
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
+        herdrTabID: String? = nil,
         fromSubagent: Bool? = nil
     ) {
         self.kind = kind
@@ -95,6 +100,7 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         self.terminalSessionID = terminalSessionID
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
+        self.herdrTabID = herdrTabID
         self.fromSubagent = fromSubagent
     }
 
@@ -179,7 +185,8 @@ public extension OMPEventPayload {
             paneTitle: terminalTitle ?? "OMP \(sessionKey.suffix(8))",
             workingDirectory: cwd,
             terminalSessionID: terminalSessionID,
-            terminalTTY: terminalTTY
+            terminalTTY: terminalTTY,
+            herdrTabID: herdrTabID
         )
     }
 
