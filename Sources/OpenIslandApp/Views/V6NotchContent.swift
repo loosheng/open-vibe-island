@@ -209,6 +209,10 @@ struct V6CenterLabelView: View {
 /// Pure view — takes all parameters explicitly so it can be reused for the
 /// live settings preview and the real island.
 struct V6ClosedPill: View {
+    static let defaultMinWidth: CGFloat = 70
+    static let glyphWidth: CGFloat = 24
+    static let macbookHalfReserve: CGFloat = 44
+
     var mode: UnifiedBars.Mode
     var label: String?          // suppressed automatically in MacBook layout
     var rightSlot: IslandRightSlotContent?
@@ -220,12 +224,39 @@ struct V6ClosedPill: View {
 
     /// External mode only — minimum pill width (locked). Defaults to the
     /// width that fits just the glyph.
-    var minWidth: CGFloat = 70
+    var minWidth: CGFloat = defaultMinWidth
+
+    /// When false, only the glyph / label / right-slot content is drawn so a
+    /// shared island chrome can own the ink fill.
+    var drawsBackground: Bool = true
 
     var body: some View {
         switch layout {
         case .external: externalBody
         case .macbook:  macbookBody
+        }
+    }
+
+    /// Visual width of the closed pill for the given content and layout.
+    static func width(
+        layout: V6ClosedLayout,
+        height: CGFloat,
+        physicalNotchWidth: CGFloat,
+        label: String?,
+        rightSlot: IslandRightSlotContent?,
+        minWidth: CGFloat = defaultMinWidth
+    ) -> CGFloat {
+        switch layout {
+        case .macbook:
+            return macbookHalfReserve + physicalNotchWidth + macbookHalfReserve
+        case .external:
+            let pad = height / 2
+            let labelW = label.map { V6CenterLabelView.intrinsicWidth(of: $0) } ?? 0
+            let rightW = rightSlot.map { V6RightSlotView.intrinsicWidth(of: $0) } ?? 0
+            let labelBlock = (label == nil ? 0 : 6 + labelW)
+            let rightBlock = (rightSlot == nil ? 0 : innerGap + rightW)
+            let intrinsic = pad * 2 + glyphWidth + labelBlock + rightBlock
+            return max(minWidth, intrinsic)
         }
     }
 
@@ -238,25 +269,29 @@ struct V6ClosedPill: View {
     // label) and the right-slot content so they never touch at small widths.
     private static let innerGap: CGFloat = 6
 
+    private var resolvedWidth: CGFloat {
+        Self.width(
+            layout: layout,
+            height: height,
+            physicalNotchWidth: physicalNotchWidth,
+            label: label,
+            rightSlot: rightSlot,
+            minWidth: minWidth
+        )
+    }
+
     // MARK: External (fluid)
 
     private var externalBody: some View {
-        let glyphW: CGFloat = 24
-        let labelW = label.map { V6CenterLabelView.intrinsicWidth(of: $0) } ?? 0
-        let rightW = rightSlot.map { V6RightSlotView.intrinsicWidth(of: $0) } ?? 0
-
-        let labelBlock = (label == nil ? 0 : 6 + labelW)
-        let rightBlock = (rightSlot == nil ? 0 : Self.innerGap + rightW)
-        let intrinsic = pad * 2 + glyphW + labelBlock + rightBlock
-        let width = max(minWidth, intrinsic)
-
-        return ZStack {
-            V6ClosedPillShape()
-                .fill(V6Palette.ink)
+        ZStack {
+            if drawsBackground {
+                V6ClosedPillShape()
+                    .fill(V6Palette.ink)
+            }
 
             HStack(spacing: 0) {
                 UnifiedBars(mode: mode, size: 24)
-                    .frame(width: glyphW, height: 24)
+                    .frame(width: Self.glyphWidth, height: 24)
 
                 if let label {
                     V6CenterLabelView(text: label)
@@ -273,7 +308,7 @@ struct V6ClosedPill: View {
             }
             .padding(.horizontal, pad)
         }
-        .frame(width: width, height: height)
+        .frame(width: resolvedWidth, height: height)
         .animation(
             .timingCurve(0.4, 0, 0.2, 1, duration: 0.45),
             value: AnyHashable([
@@ -287,16 +322,15 @@ struct V6ClosedPill: View {
     // MARK: MacBook (outer width locked)
 
     private var macbookBody: some View {
-        let halfReserve: CGFloat = 44
-        let outer = halfReserve + physicalNotchWidth + halfReserve
-
-        return ZStack {
-            V6ClosedPillShape()
-                .fill(V6Palette.ink)
+        ZStack {
+            if drawsBackground {
+                V6ClosedPillShape()
+                    .fill(V6Palette.ink)
+            }
 
             HStack(spacing: 0) {
                 UnifiedBars(mode: mode, size: 24)
-                    .frame(width: 24, height: 24)
+                    .frame(width: Self.glyphWidth, height: 24)
 
                 Spacer(minLength: 0)
 
@@ -306,7 +340,7 @@ struct V6ClosedPill: View {
             }
             .padding(.horizontal, pad)
         }
-        .frame(width: outer, height: height)
+        .frame(width: resolvedWidth, height: height)
     }
 }
 
