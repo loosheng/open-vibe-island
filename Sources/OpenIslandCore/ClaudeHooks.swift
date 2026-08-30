@@ -1007,13 +1007,23 @@ public extension ClaudeHookPayload {
             }
         }
 
+        // For herdr, keep the tab ID so jump can focus the existing
+        // multiplexer tab instead of opening a new host-terminal tab.
+        if isHerdrTerminalApp(payload.terminalApp) {
+            if payload.terminalSessionID == nil {
+                payload.terminalSessionID = environment["HERDR_TAB_ID"]
+            }
+        }
+
         if payload.terminalTTY == nil {
             payload.terminalTTY = currentTTYProvider()
         }
 
         let useLocator: Bool
-        if isCmuxTerminalApp(payload.terminalApp) || isZellijTerminalApp(payload.terminalApp) {
-            // cmux/Zellij session IDs come from environment variables;
+        if isCmuxTerminalApp(payload.terminalApp)
+            || isZellijTerminalApp(payload.terminalApp)
+            || isHerdrTerminalApp(payload.terminalApp) {
+            // cmux/Zellij/herdr session IDs come from environment variables;
             // no AppleScript locator is available, so skip entirely.
             useLocator = false
         } else if let terminalApp = payload.terminalApp, isGhosttyTerminalApp(terminalApp) {
@@ -1051,7 +1061,7 @@ public extension ClaudeHookPayload {
     }
 
     private static let noLocatorTerminalApps: Set<String> = [
-        "cmux", "kaku", "wezterm", "zellij",
+        "cmux", "kaku", "wezterm", "zellij", "herdr",
         "vs code", "vs code insiders", "cursor", "windsurf", "trae",
         "intellij idea", "webstorm", "pycharm", "goland", "clion",
         "rubymine", "phpstorm", "rider", "rustrover",
@@ -1076,6 +1086,16 @@ public extension ClaudeHookPayload {
 
     private func isZellijTerminalApp(_ terminalApp: String?) -> Bool {
         terminalApp?.lowercased() == "zellij"
+    }
+
+    private func isHerdrTerminalApp(_ terminalApp: String?) -> Bool {
+        terminalApp?.lowercased() == "herdr"
+    }
+
+    private func isHerdrEnvironment(_ environment: [String: String]) -> Bool {
+        environment["HERDR_ENV"] == "1"
+            || environment["HERDR_TAB_ID"] != nil
+            || environment["HERDR_SOCKET_PATH"] != nil
     }
 
     private var extractedPathValue: String? {
@@ -1167,6 +1187,9 @@ public extension ClaudeHookPayload {
         }
         if environment["ZELLIJ"] != nil {
             return "Zellij"
+        }
+        if isHerdrEnvironment(environment) {
+            return "herdr"
         }
 
         // Claude desktop app — Claude Code launched by Claude.app (its "local

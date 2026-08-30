@@ -82,6 +82,16 @@ struct OMPHooksTests {
     }
 
     @Test
+    func moduleSourceDetectsHerdrBeforeHostTerminal() {
+        let source = OMPExtensionInstaller.moduleSource
+        #expect(source.contains("HERDR_TAB_ID"))
+        #expect(source.contains("terminalApp = \"herdr\""))
+        let herdrIndex = source.range(of: "HERDR_ENV")?.lowerBound
+        let ghosttyIndex = source.range(of: "GHOSTTY_RESOURCES_DIR")?.lowerBound
+        #expect(herdrIndex != nil && ghosttyIndex != nil && herdrIndex! < ghosttyIndex!)
+    }
+
+    @Test
     func userAuthoredModuleIsNotManaged() {
         #expect(!OMPExtensionInstaller.isManagedModule("export default function (pi) {}\n"))
         #expect(!OMPExtensionInstaller.isManagedModule(""))

@@ -731,10 +731,11 @@ struct TerminalSessionAttachmentProbe {
             terminalSessionID: snapshot.sessionID
         )
 
-        // Zellij runs inside Ghostty but has its own jump-back mechanism
-        // via pane IDs. Don't overwrite Zellij's terminal info with
-        // Ghostty's session ID, as it would break Zellij pane targeting.
-        if jumpTarget.terminalApp.lowercased() == "zellij" {
+        // Zellij/herdr run inside a host terminal but have their own
+        // jump-back mechanism via multiplexer IDs. Don't overwrite that
+        // info with Ghostty's session ID.
+        if jumpTarget.terminalApp.lowercased() == "zellij"
+            || jumpTarget.terminalApp.lowercased() == "herdr" {
             return nil
         }
 
@@ -774,6 +775,11 @@ struct TerminalSessionAttachmentProbe {
         snapshot: TerminalTabSnapshot
     ) -> JumpTarget? {
         guard var jumpTarget = session.jumpTarget else {
+            return nil
+        }
+
+        if jumpTarget.terminalApp.lowercased() == "zellij"
+            || jumpTarget.terminalApp.lowercased() == "herdr" {
             return nil
         }
 
@@ -846,6 +852,11 @@ struct TerminalSessionAttachmentProbe {
         snapshot: ITermSessionSnapshot
     ) -> JumpTarget? {
         guard var jumpTarget = session.jumpTarget else {
+            return nil
+        }
+
+        if jumpTarget.terminalApp.lowercased() == "zellij"
+            || jumpTarget.terminalApp.lowercased() == "herdr" {
             return nil
         }
 

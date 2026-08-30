@@ -87,6 +87,38 @@ struct CodexHooksTests {
     }
 
     @Test
+    func codexInferTerminalAppRecognizesHerdrOverLeakedHostTerminal() {
+        var locatorCalls = 0
+        let payload = CodexHookPayload(
+            cwd: "/Users/u/demo",
+            hookEventName: .sessionStart,
+            model: "gpt-4o",
+            permissionMode: .default,
+            sessionID: "s1",
+            transcriptPath: nil
+        ).withRuntimeContext(
+            environment: [
+                "HERDR_ENV": "1",
+                "HERDR_TAB_ID": "w4:t3",
+                "TERM_PROGRAM": "ghostty",
+                "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
+            ],
+            currentTTYProvider: { nil },
+            terminalLocatorProvider: { _ in
+                locatorCalls += 1
+                return (sessionID: "ghostty-wrong", tty: nil, title: "wrong")
+            },
+            warpPaneResolver: { _ in nil }
+        )
+
+        #expect(payload.terminalApp == "herdr")
+        #expect(payload.terminalSessionID == "w4:t3")
+        #expect(payload.defaultJumpTarget.terminalApp == "herdr")
+        #expect(payload.defaultJumpTarget.terminalSessionID == "w4:t3")
+        #expect(locatorCalls == 0)
+    }
+
+    @Test
     func codexPermissionRequestPayloadAcceptsDescriptionOnlyToolInput() throws {
         let data = """
         {

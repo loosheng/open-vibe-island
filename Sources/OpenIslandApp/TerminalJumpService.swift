@@ -184,8 +184,8 @@ struct TerminalJumpService {
     /// `vscodeFamilyCLI` so the two maps cannot drift.
     private static let vscodeFamilyBundleIDs: Set<String> = Set(vscodeFamilyCLI.keys)
 
-    /// Bundle identifiers of terminal emulators that commonly host Zellij,
-    /// derived from `knownApps` so it stays in sync automatically.
+    /// Bundle identifiers of terminal emulators that commonly host Zellij
+    /// and herdr, derived from `knownApps` so it stays in sync automatically.
     private static let zellijParentTerminals = knownApps.map(\.bundleIdentifier)
 
     private static let ghosttyFocusSettleDelay = 0.08
@@ -335,6 +335,20 @@ struct TerminalJumpService {
                 return "Activated parent terminal. Zellij pane targeting could not find the pane."
             }
             throw TerminalJumpError.unsupportedTerminal("Zellij (no parent terminal found)")
+        }
+
+        // herdr is a terminal multiplexer, not a macOS .app. Handle it
+        // before the descriptor-based dispatch so we never fall through to
+        // `open -b <host> <cwd>`, which creates a new host-terminal tab.
+        if target.terminalApp.lowercased() == "herdr" {
+            if jumpToHerdrTab(target) {
+                return "Focused the matching herdr tab."
+            }
+            if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
+                try openAction(["-b", parentBundleID])
+                return "Activated parent terminal. herdr tab targeting could not find the tab."
+            }
+            throw TerminalJumpError.unsupportedTerminal("herdr (no parent terminal found)")
         }
 
         if let descriptor {
@@ -734,6 +748,59 @@ struct TerminalJumpService {
         }
 
         return goToTab.terminationStatus == 0
+    }
+
+    // MARK: - herdr CLI-based jump
+
+    /// Focuses an existing herdr tab via `herdr tab focus <tab_id>`.
+    /// `terminalSessionID` is the herdr tab ID (`wN:tN`) captured from
+    /// `HERDR_TAB_ID` at hook time.
+    private func jumpToHerdrTab(_ target: JumpTarget) -> Bool {
+        guard let tabID = target.terminalSessionID?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !tabID.isEmpty else {
+            return false
+        }
+
+        let herdrExecutable = resolveHerdrPath() ?? "herdr"
+        guard processRunner(herdrExecutable, ["tab", "focus", tabID]) else {
+            return false
+        }
+
+        if let parentBundleID = Self.zellijParentTerminals.first(where: { appRunningChecker($0) }) {
+            try? openAction(["-b", parentBundleID])
+        }
+
+        return true
+    }
+
+    private func resolveHerdrPath() -> String? {
+        let home = NSHomeDirectory()
+        let candidates = [
+            ProcessInfo.processInfo.environment["HERDR_BIN_PATH"],
+            home + "/.local/share/mise/shims/herdr",
+            home + "/.local/share/mise/installs/herdr/latest/herdr",
+            home + "/.local/bin/herdr",
+            "/opt/homebrew/bin/herdr",
+            "/usr/local/bin/herdr",
+        ].compactMap { $0 }
+
+        if let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+            return found
+        }
+
+        let whichTask = Process()
+        whichTask.executableURL = URL(fileURLWithPath: "/usr/bin/which")
+        whichTask.arguments = ["herdr"]
+        let pipe = Pipe()
+        whichTask.standardOutput = pipe
+        whichTask.standardError = FileHandle.nullDevice
+        guard (try? whichTask.run()) != nil else { return nil }
+        whichTask.waitUntilExit()
+        guard whichTask.terminationStatus == 0 else { return nil }
+        let path = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return path.isEmpty ? nil : path
     }
 
     private func resolveZellijPath() -> String? {

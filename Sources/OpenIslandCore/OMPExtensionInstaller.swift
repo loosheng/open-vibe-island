@@ -286,15 +286,23 @@ public enum OMPExtensionModule {
       function terminalMetadata() {
         const env = process.env;
         let terminalApp = env.TERM_PROGRAM || undefined;
-        if (env.GHOSTTY_RESOURCES_DIR) terminalApp = "Ghostty";
+        let terminalSessionID = env.ITERM_SESSION_ID || env.CMUX_SURFACE_ID || undefined;
+        // Multiplexers run inside a host terminal. Detect them first so jump
+        // targets the herdr/cmux tab instead of opening a new host tab.
+        if (env.HERDR_ENV === "1" || env.HERDR_TAB_ID || env.HERDR_SOCKET_PATH) {
+          terminalApp = "herdr";
+          terminalSessionID = env.HERDR_TAB_ID || terminalSessionID;
+        } else if (env.CMUX_WORKSPACE_ID || env.CMUX_SOCKET_PATH) {
+          terminalApp = "cmux";
+          terminalSessionID = env.CMUX_SURFACE_ID || terminalSessionID;
+        } else if (env.GHOSTTY_RESOURCES_DIR) terminalApp = "Ghostty";
         else if (env.ITERM_SESSION_ID || env.LC_TERMINAL === "iTerm2") terminalApp = "iTerm";
-        else if (env.CMUX_WORKSPACE_ID || env.CMUX_SOCKET_PATH) terminalApp = "cmux";
         else if (env.WARP_IS_LOCAL_SHELL_SESSION) terminalApp = "Warp";
         else if (env.TERM_PROGRAM === "Apple_Terminal") terminalApp = "Terminal";
         else if (env.TERM_PROGRAM === "WezTerm") terminalApp = "WezTerm";
         return {
           terminal_app: terminalApp,
-          terminal_session_id: env.ITERM_SESSION_ID || env.CMUX_SURFACE_ID || undefined,
+          terminal_session_id: terminalSessionID,
           terminal_tty: env.TTY_PATH || undefined,
           terminal_title: env.terminal_title || undefined,
         };

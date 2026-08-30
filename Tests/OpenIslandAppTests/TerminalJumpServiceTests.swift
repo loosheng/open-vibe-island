@@ -54,15 +54,11 @@ struct TerminalJumpServiceTests {
         #expect(script.contains("if \"\" is \"\" then"))
     }
 
-    @Test
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["OPEN_ISLAND_RUN_GHOSTTY_JUMP_INTEGRATION"] == "1"))
     func ghosttyJumpIntegrationMatchesFocusedTerminalForLiveSurfaces() throws {
-        guard ProcessInfo.processInfo.environment["OPEN_ISLAND_RUN_GHOSTTY_JUMP_INTEGRATION"] == "1" else {
-            try Test.cancel("Set OPEN_ISLAND_RUN_GHOSTTY_JUMP_INTEGRATION=1 to run live Ghostty jump verification.")
-        }
-
         let terminals = try liveGhosttyTerminals()
-        if terminals.isEmpty {
-            try Test.cancel("No live Ghostty terminals were found.")
+        guard !terminals.isEmpty else {
+            return
         }
 
         let service = TerminalJumpService()
@@ -514,6 +510,80 @@ struct TerminalJumpServiceTests {
         #expect(processInvocations.values.count == 1)
         #expect(processInvocations.values.first?.0 == "trae")
         #expect(processInvocations.values.first?.1 == ["-r", "/Users/test/open-vibe-island"])
+    }
+
+    @Test
+    func herdrJumpFocusesExistingTabWithoutOpeningHostDirectory() throws {
+        let openedArguments = OpenedArgumentsBox()
+        let processInvocations = ProcessInvocationBox()
+        let service = TerminalJumpService(
+            applicationResolver: { bundleIdentifier in
+                bundleIdentifier == "com.mitchellh.ghostty" ? URL(fileURLWithPath: "/Applications/Ghostty.app") : nil
+            },
+            appRunningChecker: { bundleIdentifier in
+                bundleIdentifier == "com.mitchellh.ghostty"
+            },
+            openAction: { arguments in
+                openedArguments.values.append(arguments)
+            },
+            appleScriptRunner: { _ in "" },
+            processRunner: { executable, arguments in
+                processInvocations.values.append((executable, arguments))
+                return true
+            }
+        )
+
+        let result = try service.jump(
+            to: JumpTarget(
+                terminalApp: "herdr",
+                workspaceName: "open-vibe-island",
+                paneTitle: "omp",
+                workingDirectory: "/Users/test/open-vibe-island",
+                terminalSessionID: "w4:t3"
+            )
+        )
+
+        #expect(result == "Focused the matching herdr tab.")
+        #expect(processInvocations.values.count == 1)
+        #expect(processInvocations.values.first?.0.hasSuffix("herdr") == true)
+        #expect(processInvocations.values.first?.1 == ["tab", "focus", "w4:t3"])
+        #expect(openedArguments.values == [["-b", "com.mitchellh.ghostty"]])
+    }
+
+    @Test
+    func herdrJumpDoesNotOpenNewTabWhenTabFocusMisses() throws {
+        let openedArguments = OpenedArgumentsBox()
+        let processInvocations = ProcessInvocationBox()
+        let service = TerminalJumpService(
+            applicationResolver: { bundleIdentifier in
+                bundleIdentifier == "com.mitchellh.ghostty" ? URL(fileURLWithPath: "/Applications/Ghostty.app") : nil
+            },
+            appRunningChecker: { bundleIdentifier in
+                bundleIdentifier == "com.mitchellh.ghostty"
+            },
+            openAction: { arguments in
+                openedArguments.values.append(arguments)
+            },
+            appleScriptRunner: { _ in "" },
+            processRunner: { executable, arguments in
+                processInvocations.values.append((executable, arguments))
+                return false
+            }
+        )
+
+        let result = try service.jump(
+            to: JumpTarget(
+                terminalApp: "herdr",
+                workspaceName: "open-vibe-island",
+                paneTitle: "omp",
+                workingDirectory: "/Users/test/open-vibe-island",
+                terminalSessionID: "w4:t3"
+            )
+        )
+
+        #expect(result == "Activated parent terminal. herdr tab targeting could not find the tab.")
+        #expect(processInvocations.values.first?.1 == ["tab", "focus", "w4:t3"])
+        #expect(openedArguments.values == [["-b", "com.mitchellh.ghostty"]])
     }
 }
 

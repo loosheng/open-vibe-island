@@ -902,6 +902,34 @@ struct ClaudeHooksTests {
         #expect(resolverCalls == 0)
     }
 
+    @Test
+    func claudeInferTerminalAppRecognizesHerdrOverLeakedHostTerminal() {
+        var locatorCalls = 0
+        let payload = ClaudeHookPayload(
+            cwd: "/tmp/demo",
+            hookEventName: .sessionStart,
+            sessionID: "s1"
+        ).withRuntimeContext(
+            environment: [
+                "HERDR_ENV": "1",
+                "HERDR_TAB_ID": "w4:t3",
+                "TERM_PROGRAM": "ghostty",
+                "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
+            ],
+            currentTTYProvider: { nil },
+            terminalLocatorProvider: { _ in
+                locatorCalls += 1
+                return (sessionID: "ghostty-wrong", tty: nil, title: "wrong")
+            }
+        )
+
+        #expect(payload.terminalApp == "herdr")
+        #expect(payload.terminalSessionID == "w4:t3")
+        #expect(payload.defaultJumpTarget.terminalApp == "herdr")
+        #expect(payload.defaultJumpTarget.terminalSessionID == "w4:t3")
+        #expect(locatorCalls == 0)
+    }
+
 }
 
 private enum ClaudeHooksTestError: Error {

@@ -228,6 +228,34 @@ struct GeminiHooksTests {
     }
 
     @Test
+    func geminiInferTerminalAppRecognizesHerdrOverLeakedHostTerminal() {
+        var locatorCalls = 0
+        let payload = GeminiHookPayload(
+            cwd: "/tmp/demo",
+            hookEventName: .sessionStart,
+            sessionID: "s1"
+        ).withRuntimeContext(
+            environment: [
+                "HERDR_ENV": "1",
+                "HERDR_TAB_ID": "w4:t3",
+                "ITERM_SESSION_ID": "w0t0p0:ABC",
+                "TERM_PROGRAM": "ghostty",
+                "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
+            ],
+            currentTTYProvider: { nil },
+            terminalLocatorProvider: { _ in
+                locatorCalls += 1
+                return (sessionID: "host-wrong", tty: nil, title: "wrong")
+            }
+        )
+
+        #expect(payload.terminalApp == "herdr")
+        #expect(payload.terminalSessionID == "w4:t3")
+        #expect(payload.defaultJumpTarget.terminalApp == "herdr")
+        #expect(locatorCalls == 0)
+    }
+
+    @Test
     func geminiCompletionMessageUsesLastBodySegmentAndDropsRepeatedTail() {
         let response = """
         I'll review the integration guide and summarize the migration plan.
