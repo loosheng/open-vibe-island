@@ -614,6 +614,14 @@ struct TerminalSessionAttachmentProbe {
             return true
         }
 
+        // Older builds stored nested-multiplexer IDs in terminalSessionID.
+        // They are not stable Ghostty UUIDs, so allow snapshot fallback to
+        // locate the host terminal and migrate them into dedicated fields.
+        if isHerdrLayoutID(recordedSessionID)
+            || jumpTarget.terminalApp.lowercased() == "zellij" {
+            return true
+        }
+
         return claimedSnapshotIDs.contains(recordedSessionID)
     }
 
@@ -731,13 +739,9 @@ struct TerminalSessionAttachmentProbe {
             terminalSessionID: snapshot.sessionID
         )
 
-        // Nested multiplexers keep host Ghostty identity. Do not skip the
-        // UUID overwrite — mux IDs live in dedicated fields.
-        if jumpTarget.terminalApp.lowercased() == "zellij" {
-            jumpTarget.terminalApp = "Ghostty"
-        }
-
         var changed = !hadExistingJumpTarget
+
+        migrateLegacyMultiplexerTarget(&jumpTarget, changed: &changed)
 
         if normalizedTerminalName(for: jumpTarget.terminalApp) != "ghostty" {
             jumpTarget.terminalApp = "Ghostty"
@@ -848,11 +852,9 @@ struct TerminalSessionAttachmentProbe {
             return nil
         }
 
-        if jumpTarget.terminalApp.lowercased() == "zellij" {
-            jumpTarget.terminalApp = "iTerm"
-        }
-
         var changed = false
+
+        migrateLegacyMultiplexerTarget(&jumpTarget, changed: &changed)
 
         if normalizedTerminalName(for: jumpTarget.terminalApp) != "iterm" {
             jumpTarget.terminalApp = "iTerm"
@@ -876,6 +878,28 @@ struct TerminalSessionAttachmentProbe {
         }
 
         return changed ? jumpTarget : nil
+    }
+
+    private func migrateLegacyMultiplexerTarget(_ jumpTarget: inout JumpTarget, changed: inout Bool) {
+        let legacySessionID = nonEmptyValue(jumpTarget.terminalSessionID)
+
+        if jumpTarget.herdrTabID == nil,
+           let legacySessionID,
+           isHerdrLayoutID(legacySessionID) {
+            jumpTarget.herdrTabID = legacySessionID
+            changed = true
+        }
+
+        if jumpTarget.zellijTarget == nil,
+           jumpTarget.terminalApp.lowercased() == "zellij",
+           let legacySessionID {
+            jumpTarget.zellijTarget = legacySessionID
+            changed = true
+        }
+    }
+
+    private func isHerdrLayoutID(_ value: String) -> Bool {
+        value.lowercased().range(of: #"^w\d+:[tp]\d+$"#, options: .regularExpression) != nil
     }
 
     private func ghosttySnapshot(_ snapshot: GhosttyTerminalSnapshot, matches session: AgentSession) -> Bool {

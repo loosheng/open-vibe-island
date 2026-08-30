@@ -101,6 +101,34 @@ struct BridgeServerJumpTargetMergeTests {
     }
 
     @Test
+    func preservesHerdrRoutingContextWhenLaterHookOmitsIt() {
+        let existing = JumpTarget(
+            terminalApp: "Ghostty",
+            workspaceName: "demo",
+            paneTitle: "Claude demo",
+            herdrTabID: "w4:t3",
+            herdrSessionName: "review",
+            herdrSocketPath: "/tmp/herdr-review.sock",
+            herdrClientSocketPath: "/tmp/herdr-review-client.sock"
+        )
+        let incoming = JumpTarget(
+            terminalApp: "Ghostty",
+            workspaceName: "demo",
+            paneTitle: "Claude demo"
+        )
+
+        let merged = BridgeServer.mergeJumpTargetPreservingExistingResolvedFields(
+            incoming: incoming,
+            existing: existing
+        )
+
+        #expect(merged.herdrTabID == "w4:t3")
+        #expect(merged.herdrSessionName == "review")
+        #expect(merged.herdrSocketPath == "/tmp/herdr-review.sock")
+        #expect(merged.herdrClientSocketPath == "/tmp/herdr-review-client.sock")
+    }
+
+    @Test
     func doesNotInventValuesWhenBothSidesAreNil() {
         // Preservation only activates when there is an existing value
         // to carry forward. When both sides are nil, the merged field

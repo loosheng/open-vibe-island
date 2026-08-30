@@ -16,6 +16,20 @@ struct TerminalJumpService {
     /// to skip the polling loop entirely.
     typealias WarpFrontmostChecker = @Sendable () -> Bool
 
+    enum NestedMultiplexerKind: Equatable {
+        case herdr
+        case zellij
+        case tmux
+
+        var displayName: String {
+            switch self {
+            case .herdr: "herdr tab"
+            case .zellij: "Zellij pane"
+            case .tmux: "tmux pane"
+            }
+        }
+    }
+
     private struct TerminalAppDescriptor {
         let displayName: String
         let bundleIdentifier: String
@@ -184,9 +198,17 @@ struct TerminalJumpService {
     /// `vscodeFamilyCLI` so the two maps cannot drift.
     private static let vscodeFamilyBundleIDs: Set<String> = Set(vscodeFamilyCLI.keys)
 
-    /// Bundle identifiers of terminal emulators that commonly host Zellij,
-    /// derived from `knownApps` so it stays in sync automatically.
-    private static let zellijParentTerminals = knownApps.map(\.bundleIdentifier)
+    /// Bundle identifiers of terminal emulators that can host a nested
+    /// multiplexer. Keep editors and desktop agent apps out of this fallback.
+    private static let nestedMultiplexerParentTerminals = [
+        "com.googlecode.iterm2",
+        "com.cmuxterm.app",
+        "com.mitchellh.ghostty",
+        "com.apple.Terminal",
+        "dev.warp.Warp-Stable",
+        "com.github.wez.wezterm",
+        "fun.tw93.kaku",
+    ]
 
     private static let ghosttyFocusSettleDelay = 0.08
     private static let ghosttyWindowActivationDelay = 0.04
@@ -687,17 +709,18 @@ struct TerminalJumpService {
     // MARK: - Generic host-then-multiplexer jump
 
     private func hasNestedMultiplexer(_ target: JumpTarget) -> Bool {
-        resolvedTmuxTarget(from: target) != nil
-            || resolvedHerdrTabID(from: target) != nil
-            || resolvedZellijTarget(from: target) != nil
-            || target.terminalApp.lowercased() == "herdr"
-            || target.terminalApp.lowercased() == "zellij"
+        !nestedMultiplexers(for: target).isEmpty
     }
 
     private func jumpToHostThenMultiplexer(_ target: JumpTarget) throws -> String {
         let hostFocused = try jumpToHostTerminalTab(target)
         let muxName = multiplexerDisplayName(for: target)
-        let muxFocused = jumpToNestedMultiplexer(target)
+        var parentActivated = false
+        if !hostFocused, let parentBundleID = preferredHostBundleID(for: target) {
+            try openAction(["-b", parentBundleID])
+            parentActivated = true
+        }
+        let muxFocused = jumpToNestedMultiplexers(target)
 
         if hostFocused && muxFocused {
             return "Focused the matching \(hostDisplayName(for: target)) tab and \(muxName)."
@@ -706,15 +729,13 @@ struct TerminalJumpService {
             return "Focused the matching \(hostDisplayName(for: target)) tab. \(muxName) targeting could not find the tab."
         }
         if muxFocused {
-            if let parentBundleID = preferredHostBundleID(for: target) {
-                try openAction(["-b", parentBundleID])
+            if parentActivated {
                 return "Focused the matching \(muxName) and activated parent terminal."
             }
             return "Focused the matching \(muxName)."
         }
 
-        if let parentBundleID = preferredHostBundleID(for: target) {
-            try openAction(["-b", parentBundleID])
+        if parentActivated {
             return "Activated parent terminal. Exact host tab targeting could not find the live terminal."
         }
         throw TerminalJumpError.unsupportedTerminal("\(muxName) (no parent terminal found)")
@@ -724,7 +745,9 @@ struct TerminalJumpService {
     private func jumpToHostTerminalTab(_ target: JumpTarget) throws -> Bool {
         var hostTarget = target
         if let sessionID = hostTarget.terminalSessionID,
-           isHerdrLayoutID(sessionID) || looksLikeZellijPaneEncoding(sessionID) {
+           isHerdrLayoutID(sessionID)
+            || (normalizeTerminalAppName(target.terminalApp) == "zellij"
+                && looksLikeZellijPaneEncoding(sessionID)) {
             hostTarget.terminalSessionID = nil
         }
 
@@ -756,24 +779,44 @@ struct TerminalJumpService {
         }
     }
 
-    private func jumpToNestedMultiplexer(_ target: JumpTarget) -> Bool {
-        if resolvedTmuxTarget(from: target) != nil {
-            return jumpToTmuxPane(target)
-        }
+    func nestedMultiplexers(for target: JumpTarget) -> [NestedMultiplexerKind] {
+        var kinds: [NestedMultiplexerKind] = []
         if resolvedHerdrTabID(from: target) != nil {
-            return jumpToHerdrTab(target)
+            kinds.append(.herdr)
         }
         if resolvedZellijTarget(from: target) != nil {
-            return jumpToZellijPane(target)
+            kinds.append(.zellij)
         }
-        return false
+        if resolvedTmuxTarget(from: target) != nil {
+            kinds.append(.tmux)
+        }
+        return kinds
+    }
+
+    private func jumpToNestedMultiplexers(_ target: JumpTarget) -> Bool {
+        let kinds = nestedMultiplexers(for: target)
+        guard !kinds.isEmpty else { return false }
+
+        for kind in kinds {
+            let focused: Bool
+            switch kind {
+            case .herdr:
+                focused = jumpToHerdrTab(target)
+            case .zellij:
+                focused = jumpToZellijPane(target)
+            case .tmux:
+                focused = jumpToTmuxPane(target)
+            }
+            guard focused else { return false }
+        }
+        return true
     }
 
     private func multiplexerDisplayName(for target: JumpTarget) -> String {
-        if resolvedTmuxTarget(from: target) != nil { return "tmux pane" }
-        if resolvedHerdrTabID(from: target) != nil { return "herdr tab" }
-        if resolvedZellijTarget(from: target) != nil { return "Zellij pane" }
-        return "multiplexer"
+        let names = nestedMultiplexers(for: target).map(\.displayName)
+        guard let first = names.first else { return "multiplexer" }
+        guard names.count > 1 else { return first }
+        return names.dropFirst().reduce(first) { "\($0) and \($1)" }
     }
 
     private func hostDisplayName(for target: JumpTarget) -> String {
@@ -791,7 +834,7 @@ struct TerminalJumpService {
                 return resolved
             }
         }
-        return Self.zellijParentTerminals.first(where: { appRunningChecker($0) })
+        return Self.nestedMultiplexerParentTerminals.first(where: { appRunningChecker($0) })
     }
 
     /// Focuses an existing herdr tab via `herdr tab focus <tab_id>`.
@@ -802,7 +845,27 @@ struct TerminalJumpService {
         }
 
         let herdrExecutable = resolveHerdrPath() ?? "herdr"
-        return processRunner(herdrExecutable, ["tab", "focus", tabID])
+        var herdrArguments: [String] = []
+        if let sessionName = nonEmptyValue(target.herdrSessionName) {
+            herdrArguments += ["--session", sessionName]
+        }
+        herdrArguments += ["tab", "focus", tabID]
+
+        var environmentAssignments: [String] = []
+        if let socketPath = nonEmptyValue(target.herdrSocketPath) {
+            environmentAssignments.append("HERDR_SOCKET_PATH=\(socketPath)")
+        }
+        if let clientSocketPath = nonEmptyValue(target.herdrClientSocketPath) {
+            environmentAssignments.append("HERDR_CLIENT_SOCKET_PATH=\(clientSocketPath)")
+        }
+
+        if environmentAssignments.isEmpty {
+            return processRunner(herdrExecutable, herdrArguments)
+        }
+        return processRunner(
+            "/usr/bin/env",
+            environmentAssignments + [herdrExecutable] + herdrArguments
+        )
     }
 
     private func resolvedHerdrTabID(from target: JumpTarget) -> String? {
@@ -821,12 +884,14 @@ struct TerminalJumpService {
         return value.isEmpty ? nil : value
     }
 
-    private func resolvedZellijTarget(from target: JumpTarget) -> String? {
+    func resolvedZellijTarget(from target: JumpTarget) -> String? {
         if let encoded = target.zellijTarget?.trimmingCharacters(in: .whitespacesAndNewlines),
            !encoded.isEmpty {
             return encoded
         }
-        if let sessionID = target.terminalSessionID, looksLikeZellijPaneEncoding(sessionID) {
+        if normalizeTerminalAppName(target.terminalApp) == "zellij",
+           let sessionID = target.terminalSessionID,
+           looksLikeZellijPaneEncoding(sessionID) {
             return sessionID.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return nil
@@ -842,6 +907,11 @@ struct TerminalJumpService {
     private func isHerdrLayoutID(_ value: String) -> Bool {
         let lowered = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return lowered.range(of: #"^w\d+:[tp]\d+$"#, options: .regularExpression) != nil
+    }
+
+    private func nonEmptyValue(_ value: String?) -> String? {
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private func resolveHerdrPath() -> String? {

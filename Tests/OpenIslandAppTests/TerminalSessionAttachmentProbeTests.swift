@@ -102,6 +102,52 @@ struct TerminalSessionAttachmentProbeTests {
     }
 
     @Test
+    func ghosttyCorrectionMigratesLegacyHerdrTabIDBeforeWritingHostUUID() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var session = AgentSession(
+            id: "legacy-herdr",
+            title: "OMP · open-island",
+            tool: .omp,
+            origin: .live,
+            attachmentState: .attached,
+            phase: .running,
+            summary: "Running",
+            updatedAt: now,
+            jumpTarget: JumpTarget(
+                terminalApp: "herdr",
+                workspaceName: "open-island",
+                paneTitle: "omp",
+                workingDirectory: "/tmp/open-island",
+                terminalSessionID: "w4:t3"
+            )
+        )
+        session.isProcessAlive = true
+
+        let resolutions = TerminalSessionAttachmentProbe().sessionResolutions(
+            for: [session],
+            ghosttyAvailability: .available(
+                [.init(sessionID: "ghostty-host", workingDirectory: "/tmp/open-island", title: "omp")],
+                appIsRunning: true
+            ),
+            terminalAvailability: .available([] as [TerminalSessionAttachmentProbe.TerminalTabSnapshot], appIsRunning: false),
+            activeProcesses: [
+                .init(
+                    tool: .omp,
+                    sessionID: "legacy-herdr",
+                    workingDirectory: "/tmp/open-island",
+                    terminalTTY: "/dev/ttys001"
+                ),
+            ],
+            now: now
+        )
+
+        let corrected = resolutions["legacy-herdr"]?.correctedJumpTarget
+        #expect(corrected?.terminalApp == "Ghostty")
+        #expect(corrected?.terminalSessionID == "ghostty-host")
+        #expect(corrected?.herdrTabID == "w4:t3")
+    }
+
+    @Test
     func ghosttyRehomesFromTitleWorkspaceWhenJumpTargetDirectoryIsWrong() {
         let now = Date(timeIntervalSince1970: 1_000)
         let probe = TerminalSessionAttachmentProbe()

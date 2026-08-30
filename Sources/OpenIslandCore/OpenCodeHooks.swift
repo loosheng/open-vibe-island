@@ -32,6 +32,9 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
     public var terminalTTY: String?
     public var terminalTitle: String?
     public var herdrTabID: String?
+    public var herdrSessionName: String?
+    public var herdrSocketPath: String?
+    public var herdrClientSocketPath: String?
     public var zellijTarget: String?
 
     private enum CodingKeys: String, CodingKey {
@@ -55,6 +58,9 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case herdrTabID = "herdr_tab_id"
+        case herdrSessionName = "herdr_session_name"
+        case herdrSocketPath = "herdr_socket_path"
+        case herdrClientSocketPath = "herdr_client_socket_path"
         case zellijTarget = "zellij_target"
     }
 
@@ -79,6 +85,9 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         herdrTabID: String? = nil,
+        herdrSessionName: String? = nil,
+        herdrSocketPath: String? = nil,
+        herdrClientSocketPath: String? = nil,
         zellijTarget: String? = nil
     ) {
         self.hookEventName = hookEventName
@@ -101,6 +110,9 @@ public struct OpenCodeHookPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.herdrTabID = herdrTabID
+        self.herdrSessionName = herdrSessionName
+        self.herdrSocketPath = herdrSocketPath
+        self.herdrClientSocketPath = herdrClientSocketPath
         self.zellijTarget = zellijTarget
     }
 }
@@ -300,6 +312,9 @@ public extension OpenCodeHookPayload {
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
             herdrTabID: herdrTabID,
+            herdrSessionName: herdrSessionName,
+            herdrSocketPath: herdrSocketPath,
+            herdrClientSocketPath: herdrClientSocketPath,
             zellijTarget: zellijTarget
         )
     }

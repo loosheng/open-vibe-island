@@ -2194,6 +2194,21 @@ public final class BridgeServer: @unchecked Sendable {
            !existingHerdrTabID.isEmpty {
             merged.herdrTabID = existingHerdrTabID
         }
+        if merged.herdrSessionName == nil,
+           let existingHerdrSessionName = existing?.herdrSessionName,
+           !existingHerdrSessionName.isEmpty {
+            merged.herdrSessionName = existingHerdrSessionName
+        }
+        if merged.herdrSocketPath == nil,
+           let existingHerdrSocketPath = existing?.herdrSocketPath,
+           !existingHerdrSocketPath.isEmpty {
+            merged.herdrSocketPath = existingHerdrSocketPath
+        }
+        if merged.herdrClientSocketPath == nil,
+           let existingHerdrClientSocketPath = existing?.herdrClientSocketPath,
+           !existingHerdrClientSocketPath.isEmpty {
+            merged.herdrClientSocketPath = existingHerdrClientSocketPath
+        }
         if merged.zellijTarget == nil,
            let existingZellijTarget = existing?.zellijTarget,
            !existingZellijTarget.isEmpty {

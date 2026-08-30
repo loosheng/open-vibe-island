@@ -212,6 +212,13 @@ struct TerminalJumpTargetResolver {
 
         var changed = !hadExistingJumpTarget
 
+        if jumpTarget.herdrTabID == nil,
+           let legacyHerdrTabID = nonEmptyValue(jumpTarget.terminalSessionID),
+           isHerdrLayoutID(legacyHerdrTabID) {
+            jumpTarget.herdrTabID = legacyHerdrTabID
+            changed = true
+        }
+
         if normalizedTerminalName(for: jumpTarget.terminalApp) != "ghostty" {
             jumpTarget.terminalApp = "Ghostty"
             changed = true

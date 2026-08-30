@@ -29,6 +29,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    public var herdrSessionName: String?
+    public var herdrSocketPath: String?
+    public var herdrClientSocketPath: String?
     /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
     /// `terminalApp` / `terminalSessionID`.
     public var zellijTarget: String?
@@ -52,6 +55,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case herdrTabID = "herdr_tab_id"
+        case herdrSessionName = "herdr_session_name"
+        case herdrSocketPath = "herdr_socket_path"
+        case herdrClientSocketPath = "herdr_client_socket_path"
         case zellijTarget = "zellij_target"
     }
 
@@ -74,6 +80,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         herdrTabID: String? = nil,
+        herdrSessionName: String? = nil,
+        herdrSocketPath: String? = nil,
+        herdrClientSocketPath: String? = nil,
         zellijTarget: String? = nil
     ) {
         self.cwd = cwd
@@ -94,6 +103,9 @@ public struct GeminiHookPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.herdrTabID = herdrTabID
+        self.herdrSessionName = herdrSessionName
+        self.herdrSocketPath = herdrSocketPath
+        self.herdrClientSocketPath = herdrClientSocketPath
         self.zellijTarget = zellijTarget
     }
 }
@@ -146,6 +158,9 @@ public extension GeminiHookPayload {
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
             herdrTabID: herdrTabID,
+            herdrSessionName: herdrSessionName,
+            herdrSocketPath: herdrSocketPath,
+            herdrClientSocketPath: herdrClientSocketPath,
             zellijTarget: zellijTarget
         )
     }
@@ -240,6 +255,15 @@ public extension GeminiHookPayload {
                 payload.herdrTabID = tabID
             }
         }
+        if payload.herdrSessionName == nil {
+            payload.herdrSessionName = nonEmptyEnvironmentValue("HERDR_SESSION", in: environment)
+        }
+        if payload.herdrSocketPath == nil {
+            payload.herdrSocketPath = nonEmptyEnvironmentValue("HERDR_SOCKET_PATH", in: environment)
+        }
+        if payload.herdrClientSocketPath == nil {
+            payload.herdrClientSocketPath = nonEmptyEnvironmentValue("HERDR_CLIENT_SOCKET_PATH", in: environment)
+        }
 
         if payload.zellijTarget == nil {
             let paneID = environment["ZELLIJ_PANE_ID"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -284,6 +308,11 @@ public extension GeminiHookPayload {
         }
 
         return payload
+    }
+
+    private func nonEmptyEnvironmentValue(_ key: String, in environment: [String: String]) -> String? {
+        let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
     }
 
     private static let noLocatorTerminalApps: Set<String> = [

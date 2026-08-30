@@ -43,6 +43,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    public var herdrSessionName: String?
+    public var herdrSocketPath: String?
+    public var herdrClientSocketPath: String?
     /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
     /// `terminalApp` / `terminalSessionID`.
     public var zellijTarget: String?
@@ -68,6 +71,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         case terminalTTY = "terminal_tty"
         case terminalTitle = "terminal_title"
         case herdrTabID = "herdr_tab_id"
+        case herdrSessionName = "herdr_session_name"
+        case herdrSocketPath = "herdr_socket_path"
+        case herdrClientSocketPath = "herdr_client_socket_path"
         case zellijTarget = "zellij_target"
         case fromSubagent = "from_subagent"
     }
@@ -88,6 +94,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         terminalTTY: String? = nil,
         terminalTitle: String? = nil,
         herdrTabID: String? = nil,
+        herdrSessionName: String? = nil,
+        herdrSocketPath: String? = nil,
+        herdrClientSocketPath: String? = nil,
         zellijTarget: String? = nil,
         fromSubagent: Bool? = nil
     ) {
@@ -106,6 +115,9 @@ public struct OMPEventPayload: Equatable, Codable, Sendable {
         self.terminalTTY = terminalTTY
         self.terminalTitle = terminalTitle
         self.herdrTabID = herdrTabID
+        self.herdrSessionName = herdrSessionName
+        self.herdrSocketPath = herdrSocketPath
+        self.herdrClientSocketPath = herdrClientSocketPath
         self.zellijTarget = zellijTarget
         self.fromSubagent = fromSubagent
     }
@@ -193,6 +205,9 @@ public extension OMPEventPayload {
             terminalSessionID: terminalSessionID,
             terminalTTY: terminalTTY,
             herdrTabID: herdrTabID,
+            herdrSessionName: herdrSessionName,
+            herdrSocketPath: herdrSocketPath,
+            herdrClientSocketPath: herdrClientSocketPath,
             zellijTarget: zellijTarget
         )
     }

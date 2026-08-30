@@ -83,7 +83,8 @@ const ENV_KEYS = [
   "TMUX", "TMUX_PANE", "KITTY_WINDOW_ID",
   "CMUX_WORKSPACE_ID", "CMUX_SURFACE_ID", "CMUX_SOCKET_PATH",
   "ZELLIJ", "ZELLIJ_PANE_ID", "ZELLIJ_SESSION_NAME",
-  "HERDR_ENV", "HERDR_TAB_ID", "GHOSTTY_RESOURCES_DIR",
+  "HERDR_ENV", "HERDR_TAB_ID", "HERDR_SESSION",
+  "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH", "GHOSTTY_RESOURCES_DIR",
 ];
 
 function collectEnv() {
@@ -109,6 +110,9 @@ function terminalFields() {
     result.terminal_app = env.TERM_PROGRAM;
   }
   if (env.HERDR_TAB_ID) result.herdr_tab_id = env.HERDR_TAB_ID;
+  if (env.HERDR_SESSION) result.herdr_session_name = env.HERDR_SESSION;
+  if (env.HERDR_SOCKET_PATH) result.herdr_socket_path = env.HERDR_SOCKET_PATH;
+  if (env.HERDR_CLIENT_SOCKET_PATH) result.herdr_client_socket_path = env.HERDR_CLIENT_SOCKET_PATH;
   if (env.ZELLIJ_PANE_ID) {
     result.zellij_target = env.ZELLIJ_SESSION_NAME
       ? `${env.ZELLIJ_PANE_ID}:${env.ZELLIJ_SESSION_NAME}`

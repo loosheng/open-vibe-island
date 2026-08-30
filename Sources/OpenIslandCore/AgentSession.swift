@@ -154,6 +154,12 @@ public struct JumpTarget: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Independent of the host
     /// terminal UUID in `terminalSessionID`.
     public var herdrTabID: String?
+    /// Named Herdr session that owns `herdrTabID`, when applicable.
+    public var herdrSessionName: String?
+    /// Herdr server/client sockets inherited by the managed pane. These keep
+    /// jump commands scoped to the same Herdr runtime and visible client.
+    public var herdrSocketPath: String?
+    public var herdrClientSocketPath: String?
     /// Zellij pane encoding `paneId:sessionName` from `ZELLIJ_PANE_ID` /
     /// `ZELLIJ_SESSION_NAME`. Host identity stays in `terminalApp`.
     public var zellijTarget: String?
@@ -173,6 +179,9 @@ public struct JumpTarget: Equatable, Codable, Sendable {
         tmuxSocketPath: String? = nil,
         warpPaneUUID: String? = nil,
         herdrTabID: String? = nil,
+        herdrSessionName: String? = nil,
+        herdrSocketPath: String? = nil,
+        herdrClientSocketPath: String? = nil,
         zellijTarget: String? = nil,
         codexThreadID: String? = nil
     ) {
@@ -186,6 +195,9 @@ public struct JumpTarget: Equatable, Codable, Sendable {
         self.tmuxSocketPath = tmuxSocketPath
         self.warpPaneUUID = warpPaneUUID
         self.herdrTabID = herdrTabID
+        self.herdrSessionName = herdrSessionName
+        self.herdrSocketPath = herdrSocketPath
+        self.herdrClientSocketPath = herdrClientSocketPath
         self.zellijTarget = zellijTarget
         self.codexThreadID = codexThreadID
     }

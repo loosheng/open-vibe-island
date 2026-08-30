@@ -327,6 +327,9 @@ public enum OMPExtensionModule {
           terminal_tty: env.TTY_PATH || undefined,
           terminal_title: env.terminal_title || undefined,
           herdr_tab_id: env.HERDR_TAB_ID || undefined,
+          herdr_session_name: env.HERDR_SESSION || undefined,
+          herdr_socket_path: env.HERDR_SOCKET_PATH || undefined,
+          herdr_client_socket_path: env.HERDR_CLIENT_SOCKET_PATH || undefined,
           zellij_target: zellijTarget,
         };
       }

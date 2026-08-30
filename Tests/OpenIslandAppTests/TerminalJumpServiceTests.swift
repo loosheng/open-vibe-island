@@ -558,6 +558,71 @@ struct TerminalJumpServiceTests {
     }
 
     @Test
+    func herdrJumpScopesCommandToCapturedSessionAndSockets() throws {
+        let processInvocations = ProcessInvocationBox()
+        let service = TerminalJumpService(
+            applicationResolver: { bundleIdentifier in
+                bundleIdentifier == "com.mitchellh.ghostty" ? URL(fileURLWithPath: "/Applications/Ghostty.app") : nil
+            },
+            appRunningChecker: { $0 == "com.mitchellh.ghostty" },
+            openAction: { _ in },
+            appleScriptRunner: { _ in "matched" },
+            processRunner: { executable, arguments in
+                processInvocations.values.append((executable, arguments))
+                return true
+            }
+        )
+
+        _ = try service.jump(
+            to: JumpTarget(
+                terminalApp: "Ghostty",
+                workspaceName: "open-vibe-island",
+                paneTitle: "omp",
+                terminalSessionID: "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16",
+                herdrTabID: "w4:t3",
+                herdrSessionName: "review",
+                herdrSocketPath: "/tmp/herdr-review.sock",
+                herdrClientSocketPath: "/tmp/herdr-review-client.sock"
+            )
+        )
+
+        let invocation = try #require(processInvocations.values.first)
+        #expect(invocation.0 == "/usr/bin/env")
+        #expect(invocation.1[0] == "HERDR_SOCKET_PATH=/tmp/herdr-review.sock")
+        #expect(invocation.1[1] == "HERDR_CLIENT_SOCKET_PATH=/tmp/herdr-review-client.sock")
+        #expect(invocation.1[2].hasSuffix("/herdr"))
+        #expect(Array(invocation.1.suffix(5)) == ["--session", "review", "tab", "focus", "w4:t3"])
+    }
+
+    @Test
+    func numericWeztermPaneIDIsNotTreatedAsLegacyZellijTarget() {
+        let target = JumpTarget(
+            terminalApp: "WezTerm",
+            workspaceName: "demo",
+            paneTitle: "codex",
+            terminalSessionID: "42"
+        )
+        let service = TerminalJumpService()
+
+        #expect(service.resolvedZellijTarget(from: target) == nil)
+        #expect(service.nestedMultiplexers(for: target).isEmpty)
+    }
+
+    @Test
+    func nestedMultiplexersRunOuterHerdrBeforeInnerTmux() {
+        let target = JumpTarget(
+            terminalApp: "Ghostty",
+            workspaceName: "demo",
+            paneTitle: "codex",
+            terminalSessionID: "ghostty-id",
+            tmuxTarget: "main:1.0",
+            herdrTabID: "w4:t3"
+        )
+
+        #expect(TerminalJumpService().nestedMultiplexers(for: target) == [.herdr, .tmux])
+    }
+
+    @Test
     func herdrJumpFocusesMultiplexerEvenWhenHostUUIDIsMissing() throws {
         let openedArguments = OpenedArgumentsBox()
         let processInvocations = ProcessInvocationBox()

@@ -88,6 +88,9 @@ struct OMPHooksTests {
         #expect(source.contains("cachedGhosttySessionID"))
         #expect(source.contains("herdr_tab_id"))
         #expect(source.contains("env.HERDR_TAB_ID"))
+        #expect(source.contains("env.HERDR_SESSION"))
+        #expect(source.contains("env.HERDR_SOCKET_PATH"))
+        #expect(source.contains("env.HERDR_CLIENT_SOCKET_PATH"))
         #expect(!source.contains("terminalApp = \"herdr\""))
     }
 

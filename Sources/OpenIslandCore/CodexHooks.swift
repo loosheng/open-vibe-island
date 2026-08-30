@@ -134,6 +134,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
     /// herdr tab ID (`wN:tN`) from `HERDR_TAB_ID`. Host terminal identity
     /// stays in `terminalApp` / `terminalSessionID`.
     public var herdrTabID: String?
+    public var herdrSessionName: String?
+    public var herdrSocketPath: String?
+    public var herdrClientSocketPath: String?
     /// Zellij pane encoding `paneId:sessionName`. Host identity stays in
     /// `terminalApp` / `terminalSessionID`.
     public var zellijTarget: String?
@@ -160,6 +163,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         case terminalTitle = "terminal_title"
         case warpPaneUUID = "warp_pane_uuid"
         case herdrTabID = "herdr_tab_id"
+        case herdrSessionName = "herdr_session_name"
+        case herdrSocketPath = "herdr_socket_path"
+        case herdrClientSocketPath = "herdr_client_socket_path"
         case zellijTarget = "zellij_target"
         case transcriptPath = "transcript_path"
         case source
@@ -185,6 +191,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTitle: String? = nil,
         warpPaneUUID: String? = nil,
         herdrTabID: String? = nil,
+        herdrSessionName: String? = nil,
+        herdrSocketPath: String? = nil,
+        herdrClientSocketPath: String? = nil,
         zellijTarget: String? = nil,
         transcriptPath: String?,
         source: String? = nil,
@@ -208,6 +217,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         self.terminalTitle = terminalTitle
         self.warpPaneUUID = warpPaneUUID
         self.herdrTabID = herdrTabID
+        self.herdrSessionName = herdrSessionName
+        self.herdrSocketPath = herdrSocketPath
+        self.herdrClientSocketPath = herdrClientSocketPath
         self.zellijTarget = zellijTarget
         self.transcriptPath = transcriptPath
         self.source = source
@@ -234,6 +246,9 @@ public struct CodexHookPayload: Equatable, Codable, Sendable {
         terminalTitle = try container.decodeIfPresent(String.self, forKey: .terminalTitle)
         warpPaneUUID = try container.decodeIfPresent(String.self, forKey: .warpPaneUUID)
         herdrTabID = try container.decodeIfPresent(String.self, forKey: .herdrTabID)
+        herdrSessionName = try container.decodeIfPresent(String.self, forKey: .herdrSessionName)
+        herdrSocketPath = try container.decodeIfPresent(String.self, forKey: .herdrSocketPath)
+        herdrClientSocketPath = try container.decodeIfPresent(String.self, forKey: .herdrClientSocketPath)
         zellijTarget = try container.decodeIfPresent(String.self, forKey: .zellijTarget)
         transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
         source = try container.decodeIfPresent(String.self, forKey: .source)
@@ -406,6 +421,9 @@ public extension CodexHookPayload {
             terminalTTY: terminalTTY,
             warpPaneUUID: warpPaneUUID,
             herdrTabID: herdrTabID,
+            herdrSessionName: herdrSessionName,
+            herdrSocketPath: herdrSocketPath,
+            herdrClientSocketPath: herdrClientSocketPath,
             zellijTarget: zellijTarget,
             // For Codex.app sessions, session ID is the thread ID — used
             // for `codex://threads/<id>` deep-link jumps.
@@ -603,6 +621,15 @@ public extension CodexHookPayload {
                 payload.herdrTabID = tabID
             }
         }
+        if payload.herdrSessionName == nil {
+            payload.herdrSessionName = nonEmptyEnvironmentValue("HERDR_SESSION", in: environment)
+        }
+        if payload.herdrSocketPath == nil {
+            payload.herdrSocketPath = nonEmptyEnvironmentValue("HERDR_SOCKET_PATH", in: environment)
+        }
+        if payload.herdrClientSocketPath == nil {
+            payload.herdrClientSocketPath = nonEmptyEnvironmentValue("HERDR_CLIENT_SOCKET_PATH", in: environment)
+        }
 
         // For cmux, use CMUX_SURFACE_ID as the terminal session identifier.
         if payload.terminalApp == "cmux" {
@@ -655,6 +682,11 @@ public extension CodexHookPayload {
         }
 
         return payload
+    }
+
+    private func nonEmptyEnvironmentValue(_ key: String, in environment: [String: String]) -> String? {
+        let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
     }
 
     private static let noLocatorTerminalApps: Set<String> = [

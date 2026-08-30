@@ -238,6 +238,9 @@ struct GeminiHooksTests {
             environment: [
                 "HERDR_ENV": "1",
                 "HERDR_TAB_ID": "w4:t3",
+                "HERDR_SESSION": "review",
+                "HERDR_SOCKET_PATH": "/tmp/herdr-review.sock",
+                "HERDR_CLIENT_SOCKET_PATH": "/tmp/herdr-review-client.sock",
                 "TERM_PROGRAM": "ghostty",
                 "GHOSTTY_RESOURCES_DIR": "/Applications/Ghostty.app/Contents/Resources/ghostty",
             ],
@@ -251,8 +254,12 @@ struct GeminiHooksTests {
         #expect(payload.terminalApp == "Ghostty")
         #expect(payload.terminalSessionID == "BDCC9A8A-03A2-4ADA-891E-B05D42F20E16")
         #expect(payload.herdrTabID == "w4:t3")
+        #expect(payload.herdrSessionName == "review")
+        #expect(payload.herdrSocketPath == "/tmp/herdr-review.sock")
+        #expect(payload.herdrClientSocketPath == "/tmp/herdr-review-client.sock")
         #expect(payload.defaultJumpTarget.terminalApp == "Ghostty")
         #expect(payload.defaultJumpTarget.herdrTabID == "w4:t3")
+        #expect(payload.defaultJumpTarget.herdrSessionName == "review")
         #expect(locatorCalls == 1)
     }
 
